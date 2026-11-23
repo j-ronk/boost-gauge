@@ -52,6 +52,18 @@ struct WakeRefreshTests {
         #expect(ctx.labelEpoch == epoch + 1)
     }
 
+    /// After a long sleep the loop's overdue beat lands right after the wake refresh; it must not tick again.
+    @Test func beatRightAfterWakeIsSkipped() {
+        let ctx = context()
+        let cpu = FakeItem(.cpu)
+        ctx.scheduler.register(cpu)
+        let wake = Date.now
+        ctx.refreshAfterWake(now: wake, reason: "test")
+        #expect(!ctx.scheduler.fireUnlessRecent(now: wake.addingTimeInterval(0.05), interval: 1))
+        #expect(ctx.scheduler.fireUnlessRecent(now: wake.addingTimeInterval(1), interval: 1))
+        #expect(cpu.ticks == 2)
+    }
+
     @Test func labelEpochChangeIsObserved() {
         let ctx = context()
         var changed = false
@@ -95,6 +107,13 @@ struct PowerWakeTests {
         next = nil
         item.tick(now: .now.addingTimeInterval(1))
         #expect(item.menuBarValue == "12W")
+    }
+
+    @Test func parserNotesTelemetry() {
+        let with = BatteryParser.parse(iops: [:], smartBattery: ["PowerTelemetryData": ["SystemLoad": 0]], pack: nil)
+        #expect(with.hasTelemetry)
+        #expect(with.systemLoadW == nil)
+        #expect(!BatteryParser.parse(iops: [:], smartBattery: [:], pack: nil).hasTelemetry)
     }
 
     @Test func missingLoadReason() {

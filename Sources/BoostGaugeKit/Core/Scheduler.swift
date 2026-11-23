@@ -30,9 +30,11 @@ import Observation
         lastFire = now
     }
 
-    /// An extra beat, skipped when one ran within half an interval: delta readers would measure a sliver.
-    @discardableResult func fireUnlessRecent(now: Date) -> Bool {
-        if let lastFire, abs(now.timeIntervalSince(lastFire)) < Double(settings.refreshSeconds) / 2 { return false }
+    /// A beat, skipped when one ran within half an interval: delta readers would measure a sliver. The loop and the
+    /// wake refresh both come here, because after a long sleep the loop's overdue beat lands at wake too.
+    @discardableResult func fireUnlessRecent(now: Date, interval: Int? = nil) -> Bool {
+        let interval = Double(interval ?? settings.refreshSeconds)
+        if let lastFire, abs(now.timeIntervalSince(lastFire)) < interval / 2 { return false }
         fire(now: now)
         return true
     }
@@ -69,7 +71,8 @@ import Observation
                 // Tolerance lets the system coalesce our wake-ups with others, which is most of the energy saving.
                 try? await Task.sleep(for: .seconds(seconds), tolerance: .milliseconds(seconds * 200))
                 guard let self, !Task.isCancelled else { return }
-                self.fire(now: .now)
+                // The interval just slept, not the setting: a change from 1 s to 10 s mustn't skip the next beat.
+                self.fireUnlessRecent(now: .now, interval: seconds)
             }
         }
         watchShown()
