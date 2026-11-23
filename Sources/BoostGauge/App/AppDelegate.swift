@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ctx.charts.startSaving()
         ctx.scheduler.start()
         ctx.slots.start()
+        ctx.watchWake()
         ctx.onLaunch?()
     }
 

@@ -44,7 +44,10 @@ struct ItemScene: Scene {
                     .id(context.slots.item(inSlot: slot))
             }
         } label: {
-            item?.label ?? AnyView(EmptyView())
+            let epoch = context.labelEpoch
+            let _ = Log.menuBar.debug("slot \(slot, privacy: .public) label built for \(item?.id.rawValue ?? "none", privacy: .public), epoch \(epoch, privacy: .public)")
+            // A new identity after wake makes the menu bar take a fresh label rather than keep a stale one.
+            (item?.label ?? AnyView(EmptyView())).id(epoch)
         }
         .menuBarExtraStyle(.window)
     }

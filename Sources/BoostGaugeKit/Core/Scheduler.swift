@@ -7,6 +7,7 @@ import Observation
     private let settings: AppSettings
     private var loop: Task<Void, Never>?
     private var shownAtLastTick: Set<ItemID> = []
+    private var lastFire: Date?
 
     public init(settings: AppSettings) {
         self.settings = settings
@@ -26,6 +27,14 @@ import Observation
             item.tick(now: now)
         }
         shownAtLastTick = Set(items.map(\.id).filter(settings.isShown))
+        lastFire = now
+    }
+
+    /// An extra beat, skipped when one ran within half an interval: delta readers would measure a sliver.
+    @discardableResult func fireUnlessRecent(now: Date) -> Bool {
+        if let lastFire, abs(now.timeIntervalSince(lastFire)) < Double(settings.refreshSeconds) / 2 { return false }
+        fire(now: now)
+        return true
     }
 
     /// An item switched on in Settings would otherwise show a blank label for up to a whole interval.

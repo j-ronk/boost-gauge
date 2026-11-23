@@ -23,6 +23,8 @@ public struct BatterySnapshot: Equatable, Sendable {
     /// IOPS "Optimized Battery Charging Engaged": the one public-dictionary signal that macOS is holding the charge.
     var optimizedChargingEngaged = false
 
+    /// Whether AppleSmartBattery had PowerTelemetryData at all, so a missing System figure can say why.
+    var hasTelemetry = false
     /// PowerTelemetryData's BatteryPower, read in the same snapshot as SystemLoad.
     var telemetryBatteryW: Double?
 

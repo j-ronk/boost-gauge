@@ -15,32 +15,64 @@ import SwiftUI
 /// System power draw as a stacked "POWER / 102W" label, for people who watch watts rather than charge.
 @MainActor public final class PowerItem: BoostGaugeItem {
     public let id = ItemID.power
-    private let model = PowerModel()
+    let model = PowerModel()
     private let settings: AppSettings
     private let charts: ChartHistory
+    private let readBattery: @MainActor () -> BatterySnapshot?
     private let readFans: () -> [FanReading]
     private var panelOpen = false
+    /// Whether the last tick showed "—", so only a switch is logged at notice level.
+    private var wasMissing: Bool?
+    private var loggedNoSource = false
 
     public convenience init(_ ctx: AppContext) {
         let source = FanSource()
         self.init(ctx, readFans: { source.read() })
     }
 
-    init(_ ctx: AppContext, readFans: @escaping () -> [FanReading]) {
+    init(_ ctx: AppContext, readBattery: @escaping @MainActor () -> BatterySnapshot? = { BatteryReader.read() },
+         readFans: @escaping () -> [FanReading]) {
         settings = ctx.settings
         charts = ctx.charts
+        self.readBattery = readBattery
         self.readFans = readFans
     }
+
+    var menuBarValue: String { PowerRows.menuBarValue(model.snapshot) }
 
     public var label: AnyView { AnyView(PowerLabel(model: model)) }
     public var panel: AnyView { AnyView(PowerPanel(model: model, settings: settings, charts: charts)) }
 
     public func tick(now: Date) {
-        if let s = BatteryReader.read() {
+        if let s = readBattery() {
             model.snapshot = s
             charts.recordPower(s, at: now)
+            log(s)
+        } else if wasMissing != nil || !loggedNoSource {
+            // A Mac with no battery lands here every beat, so say it once.
+            loggedNoSource = true
+            wasMissing = nil
+            Log.power.notice("tick: no internal battery source; keeping \(self.menuBarValue, privacy: .public)")
         }
         if panelOpen { readFansIfShown() }
+    }
+
+    /// Every beat at debug; a switch between a value and "—" at notice, with why the value is missing.
+    private func log(_ s: BatterySnapshot) {
+        let value = menuBarValue
+        let missing = value == "—"
+        let changed = missing != wasMissing
+        wasMissing = missing
+        let detail = missing ? " (\(Self.missingLoadReason(s)))" : ""
+        if changed {
+            Log.power.notice("tick: \(value, privacy: .public)\(detail, privacy: .public)")
+        } else {
+            Log.power.debug("tick: \(value, privacy: .public)\(detail, privacy: .public)")
+        }
+    }
+
+    static func missingLoadReason(_ s: BatterySnapshot) -> String {
+        s.hasTelemetry ? "SystemLoad not positive" : "no PowerTelemetryData"
     }
 
     public func panelDidOpen() {
@@ -76,7 +108,10 @@ import SwiftUI
 struct PowerLabel: View {
     let model: PowerModel
     var body: some View {
-        StackedLabel(caption: "POWER", value: PowerRows.menuBarValue(model.snapshot), widest: "188W")
+        let value = PowerRows.menuBarValue(model.snapshot)
+        // Whether the menu bar redrew after a tick: a tick line with no matching label line means a stuck label.
+        let _ = Log.menuBar.debug("power label: \(value, privacy: .public)")
+        StackedLabel(caption: "POWER", value: value, widest: "188W")
     }
 }
 
