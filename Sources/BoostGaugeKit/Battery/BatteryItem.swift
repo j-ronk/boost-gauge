@@ -10,6 +10,9 @@ import SwiftUI
     private static var last: (date: Date, snapshot: BatterySnapshot)?
     /// Opened the first time SystemLoad isn't positive, so a Mac where it always is never touches the SMC.
     private static var smc: SMC?
+    /// SMC never retries a failed open, and a first open in a DarkWake may fail, so a nil PSTR drops the connection
+    /// and a minute later a new one is tried. Not every beat: on a Mac without PSTR that would reopen once a second.
+    private static var smcRetryAfter: Date?
 
     // Only what the parser uses: the full AppleSmartBattery dictionary drags in tens of KB of IOReport legends.
     private static let smartBatteryKeys = [
@@ -26,8 +29,16 @@ import SwiftUI
         let pack = properties(ofClass: "AppleSmartBatteryPack", keys: ["BatteryData"])
         var snapshot = BatteryParser.parse(iops: iops, smartBattery: smartBattery, pack: pack)
         PowerFallback.apply(&snapshot) {
+            if let retry = smcRetryAfter, now < retry { return nil }
             if smc == nil { smc = SMC() }
-            return smc?.value("PSTR")
+            let watts = smc?.value("PSTR")
+            if watts == nil {
+                smc = nil
+                smcRetryAfter = now.addingTimeInterval(60)
+            } else {
+                smcRetryAfter = nil
+            }
+            return watts
         }
         last = (now, snapshot)
         return snapshot

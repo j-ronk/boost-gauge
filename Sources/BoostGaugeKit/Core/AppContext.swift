@@ -51,7 +51,7 @@ import SwiftUI
     func refreshAfterWake(now: Date, reason: String) {
         let ticked = scheduler.fireOnWake(now: now)
         labelEpoch &+= 1
-        let what = ticked ? "ticked true" : "ticked false (beat just ran), re-read"
+        let what = ticked ? "ticked true" : "ticked false (beat just ran), opt-in items re-read"
         Log.menuBar.notice("\(reason, privacy: .public): \(what, privacy: .public), labels rebuilt (epoch \(self.labelEpoch, privacy: .public))")
     }
 }
