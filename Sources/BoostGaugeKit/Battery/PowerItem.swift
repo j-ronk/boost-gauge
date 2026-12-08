@@ -18,11 +18,11 @@ import SwiftUI
     let model = PowerModel()
     private let settings: AppSettings
     private let charts: ChartHistory
-    private let readBattery: @MainActor () -> BatterySnapshot?
+    private let readBattery: @MainActor (_ fresh: Bool) -> BatterySnapshot?
     private let readFans: () -> [FanReading]
     private var panelOpen = false
-    /// Whether the last tick showed "—", so only a switch is logged at notice level.
-    private var wasMissing: Bool?
+    /// The last tick's source, "—" when every one was missing, so only a switch is logged at notice level.
+    private var lastSource: String?
     private var loggedNoSource = false
 
     public convenience init(_ ctx: AppContext) {
@@ -30,7 +30,7 @@ import SwiftUI
         self.init(ctx, readFans: { source.read() })
     }
 
-    init(_ ctx: AppContext, readBattery: @escaping @MainActor () -> BatterySnapshot? = { BatteryReader.read() },
+    init(_ ctx: AppContext, readBattery: @escaping @MainActor (_ fresh: Bool) -> BatterySnapshot? = { BatteryReader.read(fresh: $0) },
          readFans: @escaping () -> [FanReading]) {
         settings = ctx.settings
         charts = ctx.charts
@@ -44,35 +44,45 @@ import SwiftUI
     public var panel: AnyView { AnyView(PowerPanel(model: model, settings: settings, charts: charts)) }
 
     public func tick(now: Date) {
-        if let s = readBattery() {
-            model.snapshot = s
-            charts.recordPower(s, at: now)
-            log(s)
-        } else if wasMissing != nil || !loggedNoSource {
-            // A Mac with no battery lands here every beat, so say it once.
-            loggedNoSource = true
-            wasMissing = nil
-            Log.power.notice("tick: no internal battery source; keeping \(self.menuBarValue, privacy: .public)")
-        }
+        read(now: now, fresh: false)
         if panelOpen { readFansIfShown() }
     }
 
-    /// Every beat at debug; a switch between a value and "—" at notice, with why the value is missing.
-    private func log(_ s: BatterySnapshot) {
-        let value = menuBarValue
-        let missing = value == "—"
-        let changed = missing != wasMissing
-        wasMissing = missing
-        let detail = missing ? " (\(Self.missingLoadReason(s)))" : ""
-        if changed {
-            Log.power.notice("tick: \(value, privacy: .public)\(detail, privacy: .public)")
-        } else {
-            Log.power.debug("tick: \(value, privacy: .public)\(detail, privacy: .public)")
+    /// The loop's overdue beat can land just before the wake notification and read the DarkWake's figures, so wake
+    /// re-reads past the shared snapshot. Not a delta reader, so a second read moments later costs nothing.
+    public func refreshAfterWake(now: Date) {
+        read(now: now, fresh: true)
+    }
+
+    private func read(now: Date, fresh: Bool) {
+        if let s = readBattery(fresh) {
+            model.snapshot = s
+            charts.recordPower(s, at: now)
+            log(s)
+        } else if lastSource != nil || !loggedNoSource {
+            // A Mac with no battery lands here every beat, so say it once.
+            loggedNoSource = true
+            lastSource = nil
+            Log.power.notice("tick: no internal battery source; keeping \(self.menuBarValue, privacy: .public)")
         }
     }
 
-    static func missingLoadReason(_ s: BatterySnapshot) -> String {
-        s.hasTelemetry ? "SystemLoad not positive" : "no PowerTelemetryData"
+    /// Every beat at debug, with its source; a change of source (or to "—") at notice, so `log show` keeps it.
+    private func log(_ s: BatterySnapshot) {
+        let value = menuBarValue
+        let source = Self.sourceDescription(s)
+        let changed = source != lastSource
+        lastSource = source
+        if changed {
+            Log.power.notice("tick: \(value, privacy: .public) (\(source, privacy: .public))")
+        } else {
+            Log.power.debug("tick: \(value, privacy: .public) (\(source, privacy: .public))")
+        }
+    }
+
+    static func sourceDescription(_ s: BatterySnapshot) -> String {
+        if let source = s.systemLoadSource { return source.rawValue }
+        return s.hasTelemetry ? "every source missing; SystemLoad not positive" : "every source missing; no PowerTelemetryData"
     }
 
     public func panelDidOpen() {

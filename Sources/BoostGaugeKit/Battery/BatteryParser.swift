@@ -23,6 +23,7 @@ enum BatteryParser {
         if let telemetry = sb["PowerTelemetryData"] as? [String: Any] {
             s.hasTelemetry = true
             s.systemLoadW = positiveWatts(milliwatts: telemetry["SystemLoad"])
+            if s.systemLoadW != nil { s.systemLoadSource = .systemLoad }
             s.telemetryBatteryW = int(telemetry["BatteryPower"]).map { Double($0) / 1000 }
             if external { s.adapterInW = positiveWatts(milliwatts: telemetry["SystemPowerIn"]) }
         }

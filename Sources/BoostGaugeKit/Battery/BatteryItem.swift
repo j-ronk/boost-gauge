@@ -8,6 +8,8 @@ import SwiftUI
 /// so a reading taken moments ago is shared instead of hitting IOKit twice.
 @MainActor enum BatteryReader {
     private static var last: (date: Date, snapshot: BatterySnapshot)?
+    /// Opened the first time SystemLoad isn't positive, so a Mac where it always is never touches the SMC.
+    private static var smc: SMC?
 
     // Only what the parser uses: the full AppleSmartBattery dictionary drags in tens of KB of IOReport legends.
     private static let smartBatteryKeys = [
@@ -22,7 +24,11 @@ import SwiftUI
         let smartBattery = properties(ofClass: "AppleSmartBattery", keys: smartBatteryKeys)
         // Read every time (about 0.1 ms): gating it on the open panel left Temperature blank in `--render`.
         let pack = properties(ofClass: "AppleSmartBatteryPack", keys: ["BatteryData"])
-        let snapshot = BatteryParser.parse(iops: iops, smartBattery: smartBattery, pack: pack)
+        var snapshot = BatteryParser.parse(iops: iops, smartBattery: smartBattery, pack: pack)
+        PowerFallback.apply(&snapshot) {
+            if smc == nil { smc = SMC() }
+            return smc?.value("PSTR")
+        }
         last = (now, snapshot)
         return snapshot
     }

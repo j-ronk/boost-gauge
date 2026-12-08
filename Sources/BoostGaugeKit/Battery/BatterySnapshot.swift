@@ -1,5 +1,13 @@
 import Foundation
 
+/// SystemLoad reads 0 in a DarkWake and for up to a minute after a full wake, so the System figure has fallbacks.
+enum SystemLoadSource: String, Sendable {
+    case systemLoad = "SystemLoad"
+    case smc = "SMC PSTR"
+    case battery = "battery V×I"
+    case adapter = "SystemPowerIn"
+}
+
 /// One reading of the internal battery, merged from IOPowerSources, AppleSmartBattery and AppleSmartBatteryPack.
 public struct BatterySnapshot: Equatable, Sendable {
     var percent = 0
@@ -11,6 +19,8 @@ public struct BatterySnapshot: Equatable, Sendable {
     var voltage_mV = 0
     var amperage_mA = 0
     var systemLoadW: Double?
+    /// Where `systemLoadW` came from; nil when every source was missing.
+    var systemLoadSource: SystemLoadSource?
     var adapterInW: Double?
     var adapterRatedW: Double?
     var designCapacity = 0

@@ -9,6 +9,9 @@ import SwiftUI
     var panel: AnyView { get }
     /// Menu bar refresh. The scheduler calls it only while the item is shown.
     func tick(now: Date)
+    /// Wake when the recency guard skipped the beat. Only for items whose reading may be stale from a DarkWake and
+    /// that aren't delta readers, which a second read moments after a beat would give a sliver.
+    func refreshAfterWake(now: Date)
     func panelDidOpen()
     func panelDidClose()
     /// Named states for `--render`. Items with fixtures add variants beside "live".
@@ -16,6 +19,7 @@ import SwiftUI
 }
 
 public extension BoostGaugeItem {
+    func refreshAfterWake(now: Date) {}
     func panelDidOpen() {}
     func panelDidClose() {}
     func renderVariants() async -> [RenderVariant] {

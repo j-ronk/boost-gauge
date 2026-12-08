@@ -49,8 +49,9 @@ import SwiftUI
     }
 
     func refreshAfterWake(now: Date, reason: String) {
-        let ticked = scheduler.fireUnlessRecent(now: now)
+        let ticked = scheduler.fireOnWake(now: now)
         labelEpoch &+= 1
-        Log.menuBar.notice("\(reason, privacy: .public): ticked \(ticked, privacy: .public), labels rebuilt (epoch \(self.labelEpoch, privacy: .public))")
+        let what = ticked ? "ticked true" : "ticked false (beat just ran), re-read"
+        Log.menuBar.notice("\(reason, privacy: .public): \(what, privacy: .public), labels rebuilt (epoch \(self.labelEpoch, privacy: .public))")
     }
 }

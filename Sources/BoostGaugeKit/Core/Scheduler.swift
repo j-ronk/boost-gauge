@@ -39,6 +39,16 @@ import Observation
         return true
     }
 
+    /// Full wake: a beat, unless one just ran (often the loop's overdue beat, read moments before wake); then the
+    /// items that opt in re-read anyway.
+    @discardableResult func fireOnWake(now: Date) -> Bool {
+        if fireUnlessRecent(now: now) { return true }
+        for item in items where settings.isShown(item.id) {
+            item.refreshAfterWake(now: now)
+        }
+        return false
+    }
+
     /// An item switched on in Settings would otherwise show a blank label for up to a whole interval.
     private func tickNewlyShown(now: Date) {
         let shown = Set(items.map(\.id).filter(settings.isShown))

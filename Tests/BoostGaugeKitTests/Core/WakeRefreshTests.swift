@@ -64,6 +64,33 @@ struct WakeRefreshTests {
         #expect(cpu.ticks == 2)
     }
 
+    /// After a long sleep the loop's overdue beat lands a moment before the wake notification, so the recency guard
+    /// skips the wake tick. Power still re-reads, fresh, so a DarkWake's "—" doesn't outlive the wake.
+    @Test func wakeRightAfterABeatStillRereadsPower() {
+        let ctx = context()
+        ctx.settings.setShown(.power, true)
+        var reads: [Bool] = []
+        var load: Double? = nil
+        let power = PowerItem(ctx, readBattery: { fresh in
+            reads.append(fresh)
+            var s = BatterySnapshot()
+            s.systemLoadW = load
+            return s
+        }, readFans: { [] })
+        let cpu = FakeItem(.cpu)
+        ctx.scheduler.register(power)
+        ctx.scheduler.register(cpu)
+        let now = Date.now
+        ctx.scheduler.fire(now: now)
+        #expect(power.menuBarValue == "—")
+
+        load = 35
+        ctx.refreshAfterWake(now: now.addingTimeInterval(0.1), reason: "test")
+        #expect(reads == [false, true])
+        #expect(power.menuBarValue == "35W")
+        #expect(cpu.ticks == 1)
+    }
+
     @Test func labelEpochChangeIsObserved() {
         let ctx = context()
         var changed = false
@@ -86,7 +113,7 @@ struct PowerWakeTests {
     @Test func missingLoadThenReadingUpdatesTheLabel() {
         var next: BatterySnapshot? = snapshot(load: nil)
         let ctx = AppContext(settings: AppSettings(defaults: TestDefaults().defaults), powerSource: PowerSourceMonitor(initial: .battery))
-        let item = PowerItem(ctx, readBattery: { next }, readFans: { [] })
+        let item = PowerItem(ctx, readBattery: { _ in next }, readFans: { [] })
 
         item.tick(now: .now)
         #expect(item.menuBarValue == "—")
@@ -102,7 +129,7 @@ struct PowerWakeTests {
     @Test func noBatterySourceKeepsTheLastReading() {
         var next: BatterySnapshot? = snapshot(load: 12.4)
         let ctx = AppContext(settings: AppSettings(defaults: TestDefaults().defaults), powerSource: PowerSourceMonitor(initial: .battery))
-        let item = PowerItem(ctx, readBattery: { next }, readFans: { [] })
+        let item = PowerItem(ctx, readBattery: { _ in next }, readFans: { [] })
         item.tick(now: .now)
         next = nil
         item.tick(now: .now.addingTimeInterval(1))
@@ -116,10 +143,13 @@ struct PowerWakeTests {
         #expect(!BatteryParser.parse(iops: [:], smartBattery: [:], pack: nil).hasTelemetry)
     }
 
-    @Test func missingLoadReason() {
+    @Test func sourceDescription() {
         var s = snapshot(load: nil)
-        #expect(PowerItem.missingLoadReason(s) == "no PowerTelemetryData")
+        #expect(PowerItem.sourceDescription(s) == "every source missing; no PowerTelemetryData")
         s.hasTelemetry = true
-        #expect(PowerItem.missingLoadReason(s) == "SystemLoad not positive")
+        #expect(PowerItem.sourceDescription(s) == "every source missing; SystemLoad not positive")
+        s.systemLoadW = 22.3
+        s.systemLoadSource = .smc
+        #expect(PowerItem.sourceDescription(s) == "SMC PSTR")
     }
 }
