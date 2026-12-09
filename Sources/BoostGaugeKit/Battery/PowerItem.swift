@@ -44,6 +44,7 @@ import SwiftUI
     public var panel: AnyView { AnyView(PowerPanel(model: model, settings: settings, charts: charts)) }
 
     public func tick(now: Date) {
+        BatteryReader.beat = TimeInterval(settings.refreshSeconds)
         read(now: now, fresh: false)
         if panelOpen { readFansIfShown() }
     }
@@ -82,7 +83,7 @@ import SwiftUI
 
     static func sourceDescription(_ s: BatterySnapshot) -> String {
         if let source = s.systemLoadSource { return source.rawValue }
-        return s.hasTelemetry ? "every source missing; SystemLoad not positive" : "every source missing; no PowerTelemetryData"
+        return s.hasTelemetry ? "every source missing; PSTR and SystemLoad not positive" : "every source missing; no PowerTelemetryData"
     }
 
     public func panelDidOpen() {

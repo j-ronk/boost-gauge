@@ -14,6 +14,8 @@ import SwiftUI
     /// and a minute later a new one is tried. Not every beat: on a Mac without PSTR that would reopen once a second.
     private static var smcRetryAfter: Date?
     private static var smoother = PowerSmoother()
+    /// The Refresh setting in seconds, set by the Power item each beat, so the smoothing window is 3 beats at any rate.
+    static var beat: TimeInterval = 1
 
     // Only what the parser uses: the full AppleSmartBattery dictionary drags in tens of KB of IOReport legends.
     private static let smartBatteryKeys = [
@@ -41,7 +43,7 @@ import SwiftUI
             }
             return watts
         }
-        smoother.apply(&snapshot, now: now)
+        smoother.apply(&snapshot, now: now, beat: beat)
         last = (now, snapshot)
         return snapshot
     }

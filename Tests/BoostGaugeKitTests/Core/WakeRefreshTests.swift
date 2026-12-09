@@ -147,7 +147,7 @@ struct PowerWakeTests {
         var s = snapshot(load: nil)
         #expect(PowerItem.sourceDescription(s) == "every source missing; no PowerTelemetryData")
         s.hasTelemetry = true
-        #expect(PowerItem.sourceDescription(s) == "every source missing; SystemLoad not positive")
+        #expect(PowerItem.sourceDescription(s) == "every source missing; PSTR and SystemLoad not positive")
         s.systemLoadW = 22.3
         s.systemLoadSource = .smc
         #expect(PowerItem.sourceDescription(s) == "SMC PSTR")

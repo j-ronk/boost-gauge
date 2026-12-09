@@ -96,6 +96,12 @@ struct PowerSmootherTests {
         #expect(out < 40 && out > 20)
     }
 
+    @Test func windowScalesWithTheRefreshSetting() {
+        var m = PowerSmoother(); var a = snap(20); var b = snap(60)
+        m.apply(&a, now: t0, beat: 10); m.apply(&b, now: t0 + 10.5, beat: 10)
+        #expect(abs((b.systemLoadW ?? 0) - 40) < 2)
+    }
+
     @Test func aQuickExtraReadBarelyMovesIt() {
         var m = PowerSmoother(); var a = snap(20); var b = snap(60)
         m.apply(&a, now: t0); m.apply(&b, now: t0 + 0.05)

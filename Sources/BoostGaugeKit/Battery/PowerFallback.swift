@@ -24,24 +24,24 @@ enum PowerFallback {
 }
 
 /// PSTR is instantaneous and spiky (12.7 to 66.9 W within seconds), so the menu bar number and the chart get a
-/// time-weighted EMA with a 3-beat window (alpha 0.5 at 1 s). Weighting by elapsed time keeps an extra read
+/// time-weighted EMA with a 3-beat window (alpha 0.5 per beat, whatever the Refresh setting). Weighting by elapsed time keeps an extra read
 /// (panel open, wake) from counting as a full beat. It restarts after a gap or a change of source, so a wake or a
 /// plug doesn't blend with a figure from another moment or meaning.
 struct PowerSmoother {
-    static let tau: TimeInterval = 1 / log(2.0)
-    static let maxGap: TimeInterval = 10
+    static func tau(beat: TimeInterval) -> TimeInterval { max(beat, 1) / log(2.0) }
+    static func maxGap(beat: TimeInterval) -> TimeInterval { max(10, 3 * beat) }
 
     private var value: Double?
     private var source: SystemLoadSource?
     private var at: Date?
 
-    mutating func apply(_ s: inout BatterySnapshot, now: Date) {
+    mutating func apply(_ s: inout BatterySnapshot, now: Date, beat: TimeInterval = 1) {
         guard let raw = s.systemLoadW, let src = s.systemLoadSource else { value = nil; source = nil; at = nil; return }
         var out = raw
         if let prev = value, source == src, let t = at {
             let dt = now.timeIntervalSince(t)
-            if dt >= 0, dt <= Self.maxGap {
-                let alpha = 1 - exp(-dt / Self.tau)
+            if dt >= 0, dt <= Self.maxGap(beat: beat) {
+                let alpha = 1 - exp(-dt / Self.tau(beat: beat))
                 out = prev + alpha * (raw - prev)
             }
         }
