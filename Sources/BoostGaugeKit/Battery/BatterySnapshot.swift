@@ -1,6 +1,6 @@
 import Foundation
 
-/// SystemLoad reads 0 in a DarkWake and for up to a minute after a full wake, so the System figure has fallbacks.
+/// PSTR leads because SystemLoad updates only every tens of seconds and reads 0 in a DarkWake; the rest are fallbacks.
 enum SystemLoadSource: String, Sendable {
     case systemLoad = "SystemLoad"
     case smc = "SMC PSTR"

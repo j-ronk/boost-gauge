@@ -12,10 +12,23 @@ struct PowerFallbackTests {
             pack: nil)
     }
 
-    @Test func positiveSystemLoadWins() {
+    @Test func smcLeadsEvenWhileSystemLoadIsPositive() {
         var s = parsed(load: 14_837, external: false, amperage: -2_000)
         PowerFallback.apply(&s) { 22.3 }
+        #expect(s.systemLoadW == 22.3)
+        #expect(s.systemLoadSource == .smc)
+    }
+
+    @Test func systemLoadIsNextWhenSMCIsMissing() {
+        var s = parsed(load: 14_837, external: false, amperage: -2_000)
+        PowerFallback.apply(&s) { nil }
         #expect(s.systemLoadW == 14.837)
+        #expect(s.systemLoadSource == .systemLoad)
+    }
+
+    @Test func systemLoadBeatsVoltageTimesAmperage() {
+        var s = parsed(load: 9_000, external: false, voltage: 12_000, amperage: -3_000)
+        PowerFallback.apply(&s) { 0 }
         #expect(s.systemLoadSource == .systemLoad)
     }
 
@@ -49,10 +62,58 @@ struct PowerFallbackTests {
         #expect(PowerRows.menuBarValue(s) == "—")
     }
 
-    @Test func smcIsNotReadWhileSystemLoadIsPositive() {
+    @Test func smcIsReadEveryTime() {
         var s = parsed(load: 9_000, external: true)
         var reads = 0
         PowerFallback.apply(&s) { reads += 1; return 1 }
-        #expect(reads == 0)
+        #expect(reads == 1)
+    }
+}
+
+struct PowerSmootherTests {
+    private func snap(_ w: Double?, _ source: SystemLoadSource? = .smc) -> BatterySnapshot {
+        var s = BatterySnapshot(); s.systemLoadW = w; s.systemLoadSource = source; return s
+    }
+    private let t0 = Date(timeIntervalSinceReferenceDate: 1000)
+
+    @Test func firstReadIsRaw() {
+        var m = PowerSmoother(); var s = snap(20)
+        m.apply(&s, now: t0)
+        #expect(s.systemLoadW == 20)
+    }
+
+    @Test func oneSecondBeatMovesHalfWay() {
+        var m = PowerSmoother(); var a = snap(20); var b = snap(60)
+        m.apply(&a, now: t0); m.apply(&b, now: t0 + 1)
+        #expect(abs((b.systemLoadW ?? 0) - 40) < 0.001)
+    }
+
+    @Test func spikeIsDamped() {
+        var m = PowerSmoother(); var out = 0.0
+        for (i, w) in [20.0, 20, 20, 67, 20].enumerated() {
+            var s = snap(w); m.apply(&s, now: t0 + Double(i)); out = s.systemLoadW ?? 0
+        }
+        #expect(out < 40 && out > 20)
+    }
+
+    @Test func aQuickExtraReadBarelyMovesIt() {
+        var m = PowerSmoother(); var a = snap(20); var b = snap(60)
+        m.apply(&a, now: t0); m.apply(&b, now: t0 + 0.05)
+        #expect((b.systemLoadW ?? 0) < 22.5)
+    }
+
+    @Test func restartsAfterAGapOrANewSource() {
+        var m = PowerSmoother(); var a = snap(20); var b = snap(60); var c = snap(30, .systemLoad); var d = snap(50, .smc)
+        m.apply(&a, now: t0); m.apply(&b, now: t0 + 30)
+        #expect(b.systemLoadW == 60)
+        m.apply(&c, now: t0 + 31); #expect(c.systemLoadW == 30)
+        m.apply(&d, now: t0 + 32); #expect(d.systemLoadW == 50)
+    }
+
+    @Test func missingFigureStaysMissingAndResets() {
+        var m = PowerSmoother(); var a = snap(20); var gone = snap(nil, nil); var b = snap(60)
+        m.apply(&a, now: t0); m.apply(&gone, now: t0 + 1); m.apply(&b, now: t0 + 2)
+        #expect(gone.systemLoadW == nil)
+        #expect(b.systemLoadW == 60)
     }
 }

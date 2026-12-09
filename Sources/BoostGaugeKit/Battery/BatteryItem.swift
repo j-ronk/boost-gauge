@@ -8,11 +8,12 @@ import SwiftUI
 /// so a reading taken moments ago is shared instead of hitting IOKit twice.
 @MainActor enum BatteryReader {
     private static var last: (date: Date, snapshot: BatterySnapshot)?
-    /// Opened the first time SystemLoad isn't positive, so a Mac where it always is never touches the SMC.
+    /// Opened on the first read: PSTR is the primary power source.
     private static var smc: SMC?
     /// SMC never retries a failed open, and a first open in a DarkWake may fail, so a nil PSTR drops the connection
     /// and a minute later a new one is tried. Not every beat: on a Mac without PSTR that would reopen once a second.
     private static var smcRetryAfter: Date?
+    private static var smoother = PowerSmoother()
 
     // Only what the parser uses: the full AppleSmartBattery dictionary drags in tens of KB of IOReport legends.
     private static let smartBatteryKeys = [
@@ -40,6 +41,7 @@ import SwiftUI
             }
             return watts
         }
+        smoother.apply(&snapshot, now: now)
         last = (now, snapshot)
         return snapshot
     }
