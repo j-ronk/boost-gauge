@@ -43,7 +43,7 @@ import BoostGaugeKit
             for variant in await item.renderVariants() {
                 let base = "\(item.id.rawValue)-\(variant.name)"
                 await save(menuBarStrip(variant.label), "\(base)-label", in: dir)
-                if let panel = variant.panel { await save(panel, "\(base)-panel", in: dir) }
+                if let panel = variant.panel { await save(panel.environment(\.updater, ctx.updater), "\(base)-panel", in: dir) }
             }
         }
         for page in SettingsFeature.renderPages(ctx) {

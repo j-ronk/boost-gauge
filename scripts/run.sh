@@ -15,6 +15,7 @@ case "$mode" in
 esac
 
 # The installed copy runs all day, so it gets the optimised build; Debug keeps fast rebuilds for dev runs.
+# The build number is the commit count, as in a release, so Sparkle doesn't offer an older release over a newer build.
 config=Debug
 if [ "$mode" = --install ]; then config=Release; fi
 
@@ -24,7 +25,8 @@ xcodebuild build \
   -configuration "$config" \
   -destination 'platform=macOS' \
   -derivedDataPath build/DerivedData \
-  -quiet
+  -quiet \
+  CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)"
 
 app="$root/build/DerivedData/Build/Products/$config/BoostGauge.app"
 pidfile="$root/build/boostgauge.pid"

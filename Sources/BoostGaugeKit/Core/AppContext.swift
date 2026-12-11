@@ -13,6 +13,8 @@ import SwiftUI
     /// Every panel chart's recorded history.
     public let charts = ChartHistory()
     public var energyMode: (any EnergyModeService)?
+    /// Nil when the build has no update key, which hides every update control.
+    public var updater: (any UpdaterService)?
     public var settingsView: AnyView = AnyView(Text("Boost Gauge").padding())
     public var onLaunch: (() -> Void)?
     public var onReopen: (() -> Void)?

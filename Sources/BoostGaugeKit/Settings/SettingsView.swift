@@ -12,6 +12,8 @@ import SwiftUI
     @ObservationIgnored private let loginItem: LoginItemControl
     // SMAppService isn't observable, so the toggle mirrors it and re-reads whenever Settings appears.
     private var loginItemOn: Bool
+    // Nor is Sparkle's setting, which its own update alert can also change.
+    private var automaticUpdatesOn = false
 
     public convenience init(_ ctx: AppContext) { self.init(ctx, loginItem: .system) }
 
@@ -19,6 +21,7 @@ import SwiftUI
         self.ctx = ctx
         self.loginItem = loginItem
         loginItemOn = loginItem.isEnabled()
+        refreshUpdates()
     }
 
     private var settings: AppSettings { ctx.settings }
@@ -188,6 +191,17 @@ import SwiftUI
     }
 
     func refreshLoginItem() { loginItemOn = loginItem.isEnabled() }
+
+    /// Nil hides the toggle: the build has no updater.
+    var automaticUpdates: Binding<Bool>? {
+        guard let updater = ctx.updater else { return nil }
+        return Binding(get: { self.automaticUpdatesOn }, set: {
+            updater.automaticallyChecksForUpdates = $0
+            self.refreshUpdates()
+        })
+    }
+
+    func refreshUpdates() { automaticUpdatesOn = ctx.updater?.automaticallyChecksForUpdates ?? false }
 
     /// Nil hides the Energy Mode section.
     var energyModeStatus: String? { ctx.energyMode.map { Self.statusText($0.helperStatus) } }
@@ -447,6 +461,9 @@ private struct GeneralPage: View {
         Form {
             Section {
                 Toggle("Launch at Login", isOn: model.launchAtLogin)
+                if let automaticUpdates = model.automaticUpdates {
+                    Toggle("Automatically Check for Updates", isOn: automaticUpdates)
+                }
                 Picker("Refresh", selection: model.refreshSeconds) {
                     ForEach(SettingsModel.refreshChoices, id: \.self) { Text($0.title).tag($0.seconds) }
                 }
@@ -466,6 +483,7 @@ private struct GeneralPage: View {
                 }
             }
         }
+        .onAppear { model.refreshUpdates() }
     }
 }
 

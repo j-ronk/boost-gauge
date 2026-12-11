@@ -136,8 +136,8 @@ public struct FooterButton {
     }
 }
 
-/// [item row ················ ⚙ ⏻]: the item button as a full-width menu row, like the last row of
-/// macOS's own Battery and Wi-Fi menus, with Settings and Quit as small trailing icons.
+/// [item row ·············· ⤓ ⚙ ⏻]: the item button as a full-width menu row, like the last row of
+/// macOS's own Battery and Wi-Fi menus, with Check for Updates, Settings and Quit as small trailing icons.
 struct PanelFooter: View {
     struct Icon {
         let label: String
@@ -146,9 +146,11 @@ struct PanelFooter: View {
 
     static let settings = Icon(label: "Settings", symbol: "gearshape")
     static let quit = Icon(label: "Quit Boost Gauge", symbol: "power")
+    static let updates = Icon(label: "Check for Updates…", symbol: "arrow.down.circle")
 
     let button: FooterButton?
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.updater) private var updater
 
     var body: some View {
         HStack(spacing: 2) {
@@ -161,6 +163,9 @@ struct PanelFooter: View {
                 .buttonStyle(MenuRowStyle())
             } else {
                 Spacer(minLength: 0)
+            }
+            if let updater {
+                iconButton(Self.updates) { updater.checkForUpdates() }
             }
             iconButton(Self.settings) {
                 // An accessory app's Settings window opens behind the frontmost app unless we activate first.

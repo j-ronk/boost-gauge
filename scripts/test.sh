@@ -5,6 +5,9 @@ cd "$(dirname "$0")/.."
 
 xcodegen generate --quiet
 
+# The release script's own checks are quick shell tests; they run with the full suite only.
+if [ $# -eq 0 ]; then Tests/Scripts/release-tests.sh; fi
+
 only=()
 if [ $# -gt 0 ]; then only+=("-only-testing:BoostGaugeKitTests/$1"); fi
 

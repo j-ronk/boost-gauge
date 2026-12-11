@@ -7,6 +7,10 @@ options:
     macOS: "26.0"
   createIntermediateGroups: true
   generateEmptyDirectories: true
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -49,12 +53,13 @@ targets:
         embed: true
         copy:
           destination: executables
+      - package: Sparkle
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BOOSTGAUGE_APP_BUNDLE_ID)
         PRODUCT_NAME: BoostGauge
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        INFOPLIST_FILE: Config/Identity-Info.plist
+        INFOPLIST_FILE: Config/App-Info.plist
         INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_CFBundleDisplayName: Boost Gauge
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities

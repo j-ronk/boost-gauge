@@ -4,6 +4,8 @@
 # it prints the gh release command; with it, it pushes the current branch and creates the GitHub release. Needs a "Developer ID Application" certificate for the team in
 # Config/Signing.local.xcconfig and a notarytool keychain profile (default boostgauge-notary, or set
 # BOOSTGAUGE_NOTARY_PROFILE), created once with `xcrun notarytool store-credentials boostgauge-notary`.
+# Updates: the DMG is signed with the Sparkle EdDSA key in the login Keychain (made once with Sparkle's
+# generate_keys) and build/release/appcast.xml goes up with it, since the app's feed is the latest release's appcast.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$(pwd)
@@ -27,6 +29,23 @@ local_config=Config/Signing.local.xcconfig
 
 # --- Early checks: each stops with one line before anything slow runs.
 command -v xcodegen >/dev/null || fail "xcodegen not found (brew install xcodegen)"
+# Sparkle's tools ship in its package. BOOSTGAUGE_SPARKLE_BIN can point at another copy of its bin folder.
+packages="$root/build/SourcePackages"
+sparkle_bin=${BOOSTGAUGE_SPARKLE_BIN:-$packages/artifacts/sparkle/Sparkle/bin}
+if [ -z "${BOOSTGAUGE_SPARKLE_BIN:-}" ] && [ ! -x "$sparkle_bin/sign_update" ]; then
+  xcodegen generate --quiet
+  xcodebuild -resolvePackageDependencies -project BoostGauge.xcodeproj -scheme BoostGauge \
+    -clonedSourcePackagesDirPath "$packages" -quiet >/dev/null 2>&1 || fail "could not fetch the Sparkle package"
+fi
+{ [ -x "$sparkle_bin/sign_update" ] && [ -x "$sparkle_bin/generate_keys" ]; } \
+  || fail "Sparkle's sign_update and generate_keys not found in $sparkle_bin"
+update_key=$("$sparkle_bin/generate_keys" -p 2>/dev/null) && [ -n "$update_key" ] \
+  || fail "no Sparkle signing key in the login Keychain; create it once with: $sparkle_bin/generate_keys"
+# The local config is read last, as Xcode does, so a value there wins.
+configured_key=$(cat Config/Signing.xcconfig "$local_config" 2>/dev/null \
+  | sed -nE 's/^[[:space:]]*BOOSTGAUGE_UPDATE_PUBLIC_KEY[[:space:]]*=[[:space:]]*([^[:space:]]*)[[:space:]]*$/\1/p' | tail -n 1)
+[ "$configured_key" = "$update_key" ] \
+  || fail "set BOOSTGAUGE_UPDATE_PUBLIC_KEY in Config/Signing.xcconfig to the Keychain's Sparkle public key: $update_key"
 [ -f "$local_config" ] || fail "$local_config is missing; create it with DEVELOPMENT_TEAM and BOOSTGAUGE_BUNDLE_PREFIX (see README)"
 team=$(sed -nE 's/^[[:space:]]*DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*([A-Z0-9]{10})[[:space:]]*$/\1/p' "$local_config" | tail -n 1)
 [ -n "$team" ] || fail "no 10-character DEVELOPMENT_TEAM in $local_config"
@@ -64,6 +83,7 @@ xcodebuild build \
   -configuration Release \
   -destination 'generic/platform=macOS' \
   -derivedDataPath "$derived" \
+  -clonedSourcePackagesDirPath "$packages" \
   -quiet \
   CODE_SIGN_STYLE=Manual \
   CODE_SIGN_IDENTITY="$identity" \
@@ -78,6 +98,11 @@ xcodebuild build \
 # --- Verify the signature before spending time on notarisation.
 shown=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
 [ "$shown" = "$version" ] || fail "built app says version $shown, expected $version"
+plist_key=$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$app/Contents/Info.plist" 2>/dev/null || true)
+[ "$plist_key" = "$update_key" ] || fail "built app's SUPublicEDKey '$plist_key' is not the Keychain's Sparkle key"
+feed=$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$app/Contents/Info.plist" 2>/dev/null || true)
+releases=${feed%/latest/download/appcast.xml}
+[ "$releases" != "$feed" ] || fail "SUFeedURL '$feed' should end in /latest/download/appcast.xml"
 if ! verify=$(codesign --verify --deep --strict --verbose=2 "$app" 2>&1); then
   echo "$verify" >&2
   fail "codesign --verify --deep --strict failed"
@@ -101,6 +126,17 @@ check_signed() {
 check_signed "$app"
 check_signed "$app/Contents/MacOS/BoostGaugeHelper"
 check_signed "$app/Contents/Frameworks/BoostGaugeKit.framework"
+sparkle="$app/Contents/Frameworks/Sparkle.framework"
+check_signed "$sparkle"
+# Sparkle's helpers keep the Sparkle project's own Developer ID signature; check they're intact and notarisable.
+for helper in "$sparkle/Versions/B/Autoupdate" "$sparkle/Versions/B/Updater.app" \
+              "$sparkle/Versions/B/XPCServices/Installer.xpc" "$sparkle/Versions/B/XPCServices/Downloader.xpc"; do
+  info=$(codesign -dvv "$helper" 2>&1) || fail "codesign could not read $helper"
+  grep -q '^Authority=Developer ID Application: ' <<<"$info" || fail "$helper is not Developer ID signed"
+  grep -q '^Timestamp=' <<<"$info" || fail "$helper has no secure timestamp"
+  grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]*\(.*runtime' <<<"$info" || fail "$helper is missing the hardened runtime"
+  echo "  signed ok: ${helper#"$app/Contents/"}"
+done
 
 # --- Notarise and staple. The app is notarised and stapled on its own first so it still passes
 # Gatekeeper offline after being dragged out of the DMG; the DMG then gets its own submission.
@@ -172,20 +208,32 @@ echo "$assessment" | sed 's/^/  /'
 grep -q 'source=Notarized Developer ID' <<<"$assessment" || fail "spctl accepted the app but not as Notarized Developer ID"
 rmdir "$mnt"
 
+# --- Sign the DMG for Sparkle and write the appcast. The DMG isn't changed by this, so its notarisation stands.
+echo "Signing the DMG for Sparkle..."
+signature=$("$sparkle_bin/sign_update" -p "$dmg") && [ -n "$signature" ] || fail "sign_update could not sign the DMG"
+"$sparkle_bin/sign_update" --verify "$dmg" "$signature" >/dev/null 2>&1 || fail "the DMG's Sparkle signature does not verify"
+min_system=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")
+/usr/bin/python3 scripts/appcast.py --version "$version" --build "$build_number" --min-system "$min_system" \
+  --url "$releases/download/v$version/BoostGauge-$version.dmg" --notes-url "$releases/tag/v$version" \
+  --length "$(stat -f %z "$dmg")" --signature "$signature" > "$out/appcast.xml"
+xmllint --noout "$out/appcast.xml" || fail "appcast.xml is not well-formed"
+echo "  wrote build/release/appcast.xml"
+
 # --- Hand over, or publish when asked to with --publish.
 sha=$(shasum -a 256 "$dmg" | awk '{print $1}')
 notes="Needs macOS 27 on Apple Silicon. Open the DMG and drag Boost Gauge to Applications. The first time you switch Energy Mode, allow the Boost Gauge helper once in System Settings > General > Login Items. SHA-256: $sha"
 echo
 echo "Built $dmg"
+echo "Appcast $out/appcast.xml"
 echo "SHA-256: $sha"
 echo
 if [ $publish -eq 1 ]; then
   echo "Publishing v$version..."
   git push origin HEAD
-  gh release create "v$version" "$dmg" --target "$commit" --title "Boost Gauge $version" --notes "$notes"
+  gh release create "v$version" "$dmg" "$out/appcast.xml" --target "$commit" --title "Boost Gauge $version" --notes "$notes"
   git fetch -q --tags origin
   exit 0
 fi
 echo "To publish, rerun with --publish, or push $commit and run:"
 # Plain single quotes are safe: version is digits and dots, and the notes contain no single quote.
-echo "gh release create v$version build/release/BoostGauge-$version.dmg --target $commit --title 'Boost Gauge $version' --notes '$notes'"
+echo "gh release create v$version build/release/BoostGauge-$version.dmg build/release/appcast.xml --target $commit --title 'Boost Gauge $version' --notes '$notes'"

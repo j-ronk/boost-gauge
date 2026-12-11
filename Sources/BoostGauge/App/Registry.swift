@@ -16,6 +16,7 @@ import BoostGaugeKit
         // Last: it ticks after the items it reads, and ticks the ones that are out of the menu bar itself.
         add(OverviewItem(ctx))
         //
+        ctx.updater = SparkleUpdater.makeIfConfigured(start: !RenderMode.isActive) // Updates, before Settings reads it
         SettingsFeature.install(ctx) // Slot E (Settings)
     }
 }
