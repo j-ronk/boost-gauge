@@ -65,7 +65,10 @@ struct OverviewOrderTests {
     }
 
     @Test func tilesPairUpWithNetworkOnItsOwnRow() {
-        #expect(OverviewOrder.tileRows(OverviewStyle.tiles.metrics) == [[.cpu, .gpu], [.memory, .disk], [.hottest, .battery], [.network]])
+        #expect(OverviewOrder.tileRows(OverviewStyle.tiles.metrics)
+            == [[.cpu, .gpu], [.memory, .disk], [.hottest, .battery], [.systemPower], [.network]])
+        // System Power spans the row too, so moving it never strands a half tile.
+        #expect(OverviewOrder.tileRows([.systemPower, .cpu, .gpu]) == [[.systemPower], [.cpu, .gpu]])
         #expect(OverviewOrder.tileRows([.cpu, .gpu, .network, .memory]) == [[.cpu, .gpu], [.network], [.memory]])
         // A tile stranded before Network keeps half a row.
         #expect(OverviewOrder.tileRows([.cpu, .network, .gpu, .memory]) == [[.cpu], [.network], [.gpu, .memory]])
@@ -126,9 +129,10 @@ struct OverviewSettingsPageTests {
 
     @Test func listShowsTheStylesMetricsInTheSharedOrder() {
         let (model, ctx) = makeModel()
+        #expect(model.overviewMetrics == OverviewStyle.tiles.metrics)
+        model.overviewStyle.wrappedValue = .bars
         #expect(model.overviewMetrics == OverviewStyle.bars.metrics)
         model.overviewStyle.wrappedValue = .tiles
-        #expect(model.overviewMetrics == OverviewStyle.tiles.metrics)
         // A hidden metric stays in the list, switched off.
         model.metricShown(.disk).wrappedValue = false
         #expect(model.overviewMetrics.contains(.disk))
@@ -152,9 +156,9 @@ struct OverviewSettingsPageTests {
         let (model, ctx) = makeModel()
         model.overviewStyle.wrappedValue = .tiles
         let bars = ctx.settings.overviewOrder.filter { !OverviewStyle.tiles.metrics.contains($0) }
-        // Network, last of seven, dragged to the top.
-        model.moveMetrics(fromOffsets: IndexSet(integer: 6), toOffset: 0)
-        #expect(model.overviewMetrics == [.network, .cpu, .gpu, .memory, .disk, .hottest, .battery])
+        // Network, last of eight, dragged to the top.
+        model.moveMetrics(fromOffsets: IndexSet(integer: 7), toOffset: 0)
+        #expect(model.overviewMetrics == [.network, .cpu, .gpu, .memory, .disk, .hottest, .battery, .systemPower])
         #expect(ctx.settings.overviewOrder.filter { !OverviewStyle.tiles.metrics.contains($0) } == bars)
         #expect(ctx.settings.overviewOrder.first == .network)
     }

@@ -46,15 +46,23 @@ struct AppSettingsTests {
         let first = AppSettings(defaults: suite.defaults)
         #expect(first.temperatureUnit == .celsius)
         #expect(first.networkUnit == .bytes)
-        #expect(first.captionAlignment == .center)
+        #expect(first.captionAlignment == .leading)
         first.temperatureUnit = .fahrenheit
         first.networkUnit = .bits
-        first.captionAlignment = .leading
+        first.captionAlignment = .center
         #expect(suite.defaults.string(forKey: "temperatureUnit") == "fahrenheit")
         let second = AppSettings(defaults: suite.reopen())
         #expect(second.temperatureUnit == .fahrenheit)
         #expect(second.networkUnit == .bits)
-        #expect(second.captionAlignment == .leading)
+        #expect(second.captionAlignment == .center)
+    }
+
+    /// A choice made before the default moved to Left stays put.
+    @Test func storedCenteredAlignmentSurvivesTheLeftDefault() {
+        let suite = TestDefaults()
+        suite.defaults.set("center", forKey: "label.captionAlignment")
+        #expect(AppSettings(defaults: suite.defaults).captionAlignment == .center)
+        #expect(StackedLabel.alignment(in: suite.defaults) == .center)
     }
 
     @Test func persistsAcrossInstances() {

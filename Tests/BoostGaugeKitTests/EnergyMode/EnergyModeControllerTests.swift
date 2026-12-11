@@ -61,6 +61,14 @@ import Testing
     }
 
     var reads: Int { log.calls.filter { $0 == "read" }.count }
+    /// What `pmset -g cap` offers; nil models pmset failing.
+    var offered: (source: PowerSource?, modes: [EnergyMode])? = (nil, EnergyMode.pickerOrder)
+    var supportReads = 0
+
+    func support() async -> (source: PowerSource?, modes: [EnergyMode])? {
+        supportReads += 1
+        return offered
+    }
 
     /// Awaited after the snapshot is taken, to model a slow `pmset -g custom`.
     var during: (() async -> Void)?
@@ -373,5 +381,61 @@ struct EnergyModeControllerTests {
     ])
     func daemonStatusMapping(raw: SMAppService.Status, expected: HelperStatus) {
         #expect(HelperStatus(raw) == expected)
+    }
+}
+
+@MainActor
+struct EnergyModeSupportTests {
+    @Test func readsSupportAtLaunchWithoutThePanel() async {
+        let h = Harness()
+        await h.settle { h.controller.isSupported }
+        #expect(h.controller.supportedModes == [.low, .automatic, .high])
+        #expect(h.reader.supportReads >= 1)
+    }
+
+    @Test func lowPowerOnlyOffersLowAndAutomatic() async {
+        let h = Harness()
+        h.reader.offered = (.adapter, [.low, .automatic])
+        await h.controller.refresh()
+        #expect(h.controller.supportedModes == [.low, .automatic])
+        await h.controller.select(.automatic)
+        #expect(h.client.sent == [PowerModeCommand(source: .adapter, mode: .automatic)])
+    }
+
+    @Test func noModesIsUnsupportedAndRefusesPicks() async {
+        let h = Harness()
+        h.reader.offered = (.adapter, [])
+        await h.controller.refresh()
+        #expect(!h.controller.isSupported)
+        await h.controller.select(.low)
+        #expect(h.client.sent.isEmpty)
+        #expect(!h.log.calls.contains("openLoginItems"))
+    }
+
+    /// A mode the Mac doesn't offer never reaches the helper, even if something asks for it.
+    @Test func unofferedModeIsRefused() async {
+        let h = Harness()
+        h.reader.offered = (.adapter, [.low, .automatic])
+        await h.controller.refresh()
+        await h.controller.select(.low)
+        #expect(h.client.sent == [PowerModeCommand(source: .adapter, mode: .low)])
+        h.client.sent = []
+        await h.controller.refresh()
+        await h.controller.select(.high)
+        #expect(h.client.sent.isEmpty)
+    }
+
+    @Test func failedCapReadKeepsWhatWasKnown() async {
+        let h = Harness()
+        await h.controller.refresh()
+        #expect(h.controller.isSupported)
+        h.reader.offered = nil
+        await h.controller.refresh()
+        #expect(h.controller.supportedModes == [.low, .automatic, .high])
+    }
+
+    @Test func samplesOfferExactlyWhatTheyAreGiven() {
+        #expect(EnergyModeController.sample(offering: []).isSupported == false)
+        #expect(EnergyModeController.sample(offering: [.low, .automatic]).supportedModes == [.low, .automatic])
     }
 }

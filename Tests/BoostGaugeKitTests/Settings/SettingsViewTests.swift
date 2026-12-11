@@ -165,6 +165,28 @@ struct SettingsViewTests {
         #expect(fake.openedLoginItems == 1)
     }
 
+    /// A Mac with no Energy Mode loses the status rows and the Battery page's Energy Mode switch.
+    @Test func energyModeRowsHideWhereUnsupported() {
+        let (model, ctx) = makeModel(TestDefaults())
+        let fake = FakeEnergyMode()
+        ctx.energyMode = fake
+        #expect(model.panelSections(of: .battery).contains(.batteryEnergyMode))
+        fake.isSupported = false
+        #expect(model.energyModeStatus == nil)
+        #expect(!model.panelSections(of: .battery).contains(.batteryEnergyMode))
+        #expect(model.panelSections(of: .battery) == PanelSectionID.sections(of: .battery).filter { $0 != .batteryEnergyMode })
+        ctx.energyMode = nil
+        #expect(!model.panelSections(of: .battery).contains(.batteryEnergyMode))
+    }
+
+    /// Show Percentage lives on the Battery page only, not on Menu Bar.
+    @Test func batteryPercentageIsOnTheBatteryPage() {
+        #expect(SettingsPane.item(.battery).showsBatteryPercentage)
+        #expect(!SettingsPane.menuBar.showsBatteryPercentage)
+        #expect(!SettingsPane.general.showsBatteryPercentage)
+        for id in SettingsPane.items where id != .battery { #expect(!SettingsPane.item(id).showsBatteryPercentage) }
+    }
+
     @Test func installSetsSettingsViewAndHooks() {
         let suite = TestDefaults()
         let ctx = AppContext(settings: AppSettings(defaults: suite.defaults), powerSource: PowerSourceMonitor(initial: .adapter))
@@ -186,6 +208,7 @@ struct SettingsViewTests {
 @MainActor
 private final class FakeEnergyMode: EnergyModeService {
     var helperStatus: HelperStatus = .requiresApproval
+    var isSupported = true
     var openedLoginItems = 0
     func openLoginItems() { openedLoginItems += 1 }
     func makeSection() -> AnyView { AnyView(EmptyView()) }

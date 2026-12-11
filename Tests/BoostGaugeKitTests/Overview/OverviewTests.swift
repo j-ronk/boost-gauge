@@ -4,21 +4,31 @@ import Testing
 
 @MainActor
 struct OverviewSettingsTests {
-    @Test func styleDefaultsToBarsAndPersists() {
+    @Test func styleDefaultsToTilesAndPersists() {
         let suite = TestDefaults()
         let settings = AppSettings(defaults: suite.defaults)
-        #expect(settings.overviewStyle == .bars)
-        settings.overviewStyle = .tiles
-        #expect(suite.defaults.string(forKey: "overview.style") == "tiles")
-        #expect(AppSettings(defaults: suite.reopen()).overviewStyle == .tiles)
+        #expect(settings.overviewStyle == .tiles)
+        #expect(suite.defaults.object(forKey: "overview.style") == nil)
+        settings.overviewStyle = .bars
+        #expect(suite.defaults.string(forKey: "overview.style") == "bars")
+        #expect(AppSettings(defaults: suite.reopen()).overviewStyle == .bars)
         settings.overviewStyle = .list
         #expect(AppSettings(defaults: suite.reopen()).overviewStyle == .list)
     }
 
-    @Test func unknownStoredStyleFallsBackToBars() {
+    @Test func unknownStoredStyleFallsBackToTiles() {
         let suite = TestDefaults()
         suite.defaults.set("grid", forKey: "overview.style")
-        #expect(AppSettings(defaults: suite.defaults).overviewStyle == .bars)
+        #expect(AppSettings(defaults: suite.defaults).overviewStyle == .tiles)
+    }
+
+    /// Tiles by default, with System Power showing; the glyph keeps its three bars.
+    @Test func firstRunOverviewIsTilesWithSystemPower() {
+        let settings = AppSettings(defaults: TestDefaults().defaults)
+        let shown = settings.overviewMetrics(for: settings.overviewStyle)
+        #expect(shown == [.cpu, .gpu, .memory, .disk, .hottest, .battery, .systemPower, .network])
+        #expect(settings.overviewMetrics(for: .list) == [.cpu, .gpu, .memory, .disk, .hottest, .battery, .network])
+        #expect(settings.overviewGlyphMetrics == [.cpu, .gpu, .memory])
     }
 
     @Test func overviewIsOffByDefaultAndHidesNothing() {

@@ -7,9 +7,9 @@ struct StackedLabelAlignmentTests {
     @Test func readsTheSettingsKey() {
         let suite = TestDefaults()
         let settings = AppSettings(defaults: suite.defaults)
-        #expect(StackedLabel.alignment(in: suite.defaults) == .center)
-        settings.captionAlignment = .leading
         #expect(StackedLabel.alignment(in: suite.defaults) == .leading)
+        settings.captionAlignment = .center
+        #expect(StackedLabel.alignment(in: suite.defaults) == .center)
     }
 
     @Test func leftAlignmentMovesTheCaption() throws {

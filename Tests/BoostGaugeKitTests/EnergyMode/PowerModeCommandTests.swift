@@ -40,6 +40,38 @@ struct PowerModeCommandTests {
     }
 }
 
+struct PmsetCapParserTests {
+    /// This M1 Max 16", on battery: Low Power and High Power.
+    @Test func fullFixture() {
+        let support = PmsetCapParser.support(Fixture.string("EnergyMode/pmset-cap-full.txt"))
+        #expect(support.source == .battery)
+        #expect(support.modes == [.low, .automatic, .high])
+    }
+
+    @Test func lowPowerOnlyFixture() {
+        let support = PmsetCapParser.support(Fixture.string("EnergyMode/pmset-cap-low-only.txt"))
+        #expect(support.source == .battery)
+        #expect(support.modes == [.low, .automatic])
+    }
+
+    /// A desktop on AC with neither capability: nothing to choose.
+    @Test func noneFixture() {
+        let support = PmsetCapParser.support(Fixture.string("EnergyMode/pmset-cap-none.txt"))
+        #expect(support.source == .adapter)
+        #expect(support.modes.isEmpty)
+    }
+
+    @Test func highPowerOnlyAddsAutomatic() {
+        #expect(PmsetCapParser.support("Capabilities for AC Power:\n highpowermode\n").modes == [.automatic, .high])
+    }
+
+    @Test func emptyOutput() {
+        let support = PmsetCapParser.support("")
+        #expect(support.source == nil)
+        #expect(support.modes.isEmpty)
+    }
+}
+
 struct PmsetCustomParserTests {
     @Test func recordedFixture() {
         let modes = PmsetCustomParser.modes(Fixture.string("EnergyMode/pmset-custom.txt"))
