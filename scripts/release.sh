@@ -34,18 +34,23 @@ packages="$root/build/SourcePackages"
 sparkle_bin=${BOOSTGAUGE_SPARKLE_BIN:-$packages/artifacts/sparkle/Sparkle/bin}
 if [ -z "${BOOSTGAUGE_SPARKLE_BIN:-}" ] && [ ! -x "$sparkle_bin/sign_update" ]; then
   xcodegen generate --quiet
-  xcodebuild -resolvePackageDependencies -project BoostGauge.xcodeproj -scheme BoostGauge \
-    -clonedSourcePackagesDirPath "$packages" -quiet >/dev/null 2>&1 || fail "could not fetch the Sparkle package"
+  if ! said=$(xcodebuild -resolvePackageDependencies -project BoostGauge.xcodeproj -scheme BoostGauge \
+      -clonedSourcePackagesDirPath "$packages" -quiet 2>&1); then
+    echo "$said" | tail -n 5 >&2
+    fail "could not fetch the Sparkle package"
+  fi
 fi
 { [ -x "$sparkle_bin/sign_update" ] && [ -x "$sparkle_bin/generate_keys" ]; } \
   || fail "Sparkle's sign_update and generate_keys not found in $sparkle_bin"
 update_key=$("$sparkle_bin/generate_keys" -p 2>/dev/null) && [ -n "$update_key" ] \
   || fail "no Sparkle signing key in the login Keychain; create it once with: $sparkle_bin/generate_keys"
-# The local config is read last, as Xcode does, so a value there wins.
+# The local config is read last, as Xcode does, so a value there wins. In an xcconfig // starts a comment, so a key
+# with // in it is written /$()/ there.
 configured_key=$(cat Config/Signing.xcconfig "$local_config" 2>/dev/null \
-  | sed -nE 's/^[[:space:]]*BOOSTGAUGE_UPDATE_PUBLIC_KEY[[:space:]]*=[[:space:]]*([^[:space:]]*)[[:space:]]*$/\1/p' | tail -n 1)
+  | sed -nE 's/^[[:space:]]*BOOSTGAUGE_UPDATE_PUBLIC_KEY[[:space:]]*=[[:space:]]*([^[:space:]]*)[[:space:]]*$/\1/p' \
+  | sed 's|/[$]()/|//|g' | tail -n 1)
 [ "$configured_key" = "$update_key" ] \
-  || fail "set BOOSTGAUGE_UPDATE_PUBLIC_KEY in Config/Signing.xcconfig to the Keychain's Sparkle public key: $update_key"
+  || fail "set BOOSTGAUGE_UPDATE_PUBLIC_KEY in Config/Signing.xcconfig to the Keychain's Sparkle public key, any // written /\$()/: $update_key"
 [ -f "$local_config" ] || fail "$local_config is missing; create it with DEVELOPMENT_TEAM and BOOSTGAUGE_BUNDLE_PREFIX (see README)"
 team=$(sed -nE 's/^[[:space:]]*DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*([A-Z0-9]{10})[[:space:]]*$/\1/p' "$local_config" | tail -n 1)
 [ -n "$team" ] || fail "no 10-character DEVELOPMENT_TEAM in $local_config"
@@ -215,8 +220,11 @@ rmdir "$mnt"
 
 # --- Sign the DMG for Sparkle and write the appcast. The DMG isn't changed by this, so its notarisation stands.
 echo "Signing the DMG for Sparkle..."
-signature=$("$sparkle_bin/sign_update" -p "$dmg") && [ -n "$signature" ] || fail "sign_update could not sign the DMG"
-"$sparkle_bin/sign_update" --verify "$dmg" "$signature" >/dev/null 2>&1 || fail "the DMG's Sparkle signature does not verify"
+# sign_update reports its errors (a denied Keychain prompt, say) on stdout.
+signature=$("$sparkle_bin/sign_update" -p "$dmg" 2>&1) && [ -n "$signature" ] \
+  || { echo "$signature" >&2; fail "sign_update could not sign the DMG"; }
+said=$("$sparkle_bin/sign_update" --verify "$dmg" "$signature" 2>&1) \
+  || { echo "$said" >&2; fail "the DMG's Sparkle signature does not verify"; }
 min_system=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")
 /usr/bin/python3 scripts/appcast.py --version "$version" --build "$build_number" --min-system "$min_system" \
   --url "$releases/download/v$version/BoostGauge-$version.dmg" --notes-url "$releases/tag/v$version" \

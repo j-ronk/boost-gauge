@@ -60,5 +60,10 @@ expect_one_line_failure "key mismatch" "$(stub 'not-the-configured-key')" "BOOST
 mkdir -p "$work/empty"
 expect_one_line_failure "missing tools" "$work/empty" "sign_update and generate_keys not found"
 
+# Both ways of publishing upload the appcast with the DMG; without it the app's feed URL is a 404.
+if grep -q '^  gh release create "v$version" "$dmg" "$out/appcast.xml" ' scripts/release.sh \
+  && grep -q '^echo "gh release create v$version build/release/BoostGauge-$version.dmg build/release/appcast.xml ' scripts/release.sh
+then pass; else flunk "a gh release create line does not upload appcast.xml"; fi
+
 echo "release script tests: $passed passed, $failed failed"
 [ $failed -eq 0 ]
