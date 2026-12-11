@@ -11,6 +11,6 @@ BOOSTGAUGE_APP_BUNDLE_ID = $(BOOSTGAUGE_BUNDLE_PREFIX).BoostGauge
 
 // Sparkle's EdDSA public key, from `generate_keys -p`. Empty turns updates off; scripts/release.sh refuses to ship
 // a build whose key doesn't match the private key in the login Keychain.
-BOOSTGAUGE_UPDATE_PUBLIC_KEY =
+BOOSTGAUGE_UPDATE_PUBLIC_KEY = /J7FA6xIETI5MsbU3SHPdkJuM5dgRhJK2qy5Z7O8V7s=
 
 #include? "Signing.local.xcconfig"
