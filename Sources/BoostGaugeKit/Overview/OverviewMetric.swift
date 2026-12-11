@@ -34,6 +34,9 @@ public enum OverviewMetric: String, CaseIterable, Sendable {
         }
     }
 
+    /// The tiles with no fill track span both columns, so a seventh half tile isn't left alone.
+    var isWideTile: Bool { self == .network || self == .systemPower }
+
     /// The stats a menu bar bar can show: each fills naturally from 0 to 100 (temperatures as °C). Network and
     /// System Power are left out: neither has a ceiling to fill towards.
     static let glyphChoices: [OverviewMetric] = [.cpu, .gpu, .memory, .disk, .cpuTemp, .gpuTemp, .batteryTemp, .hottest, .battery]
@@ -86,7 +89,9 @@ public extension OverviewStyle {
     var metrics: [OverviewMetric] {
         switch self {
         case .bars: OverviewMetric.allCases.filter { $0 != .hottest }
-        case .list, .tiles: [.cpu, .gpu, .memory, .disk, .hottest, .battery, .network]
+        case .list: [.cpu, .gpu, .memory, .disk, .hottest, .battery, .network]
+        // System Power gets a tile of its own; the List's Battery row already opens onto it.
+        case .tiles: [.cpu, .gpu, .memory, .disk, .hottest, .battery, .systemPower, .network]
         }
     }
 }
@@ -123,10 +128,10 @@ public enum OverviewOrder {
         return out
     }
 
-    /// Tiles' rows: pairs, with Network on a row of its own wherever it lands. A tile left without a partner keeps
-    /// half the width.
+    /// Tiles' rows: pairs, with Network and System Power each on a row of their own wherever they land. A tile left
+    /// without a partner keeps half the width.
     static func tileRows(_ metrics: [OverviewMetric]) -> [[OverviewMetric]] {
-        tileRows(wide: metrics.map { $0 == .network }).map { $0.map { metrics[$0] } }
+        tileRows(wide: metrics.map(\.isWideTile)).map { $0.map { metrics[$0] } }
     }
 
     /// The same rows as indices, for the layout, which only knows which tiles are wide.

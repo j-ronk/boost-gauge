@@ -15,6 +15,8 @@ import ServiceManagement
 
 @MainActor protocol ModeReader {
     func read() async -> [PowerSource: EnergyMode]
+    /// What `pmset -g cap` offers for the current source, or nil if pmset failed.
+    func support() async -> (source: PowerSource?, modes: [EnergyMode])?
 }
 
 extension HelperStatus {
@@ -105,5 +107,11 @@ struct PmsetModeReader: ModeReader {
         let (status, out) = await Shell.run(PowerModeCommand.executable, ["-g", "custom"])
         guard status == 0 else { return [:] }
         return PmsetCustomParser.modes(out)
+    }
+
+    func support() async -> (source: PowerSource?, modes: [EnergyMode])? {
+        let (status, out) = await Shell.run(PowerModeCommand.executable, ["-g", "cap"])
+        guard status == 0 else { return nil }
+        return PmsetCapParser.support(out)
     }
 }

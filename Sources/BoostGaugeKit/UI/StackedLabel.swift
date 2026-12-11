@@ -20,7 +20,7 @@ public struct StackedLabel: View {
 
     private let lines: Lines
     private let widest: String
-    @AppStorage(StackedLabel.captionAlignmentKey) private var alignment: CaptionAlignment = .center
+    @AppStorage(StackedLabel.captionAlignmentKey) private var alignment: CaptionAlignment = .standard
     @AppStorage(StackedLabel.largeValuesKey) private var largeValues = false
 
     public init(caption: String, value: String, widest: String) {
@@ -74,7 +74,7 @@ public struct StackedLabel: View {
     }
 
     static func alignment(in defaults: UserDefaults) -> CaptionAlignment {
-        defaults.string(forKey: captionAlignmentKey).flatMap(CaptionAlignment.init) ?? .center
+        defaults.string(forKey: captionAlignmentKey).flatMap(CaptionAlignment.init) ?? .standard
     }
 
     static func largeValues(in defaults: UserDefaults) -> Bool {

@@ -31,13 +31,16 @@ struct BatteryLabel: View {
 struct BatteryPanel: View {
     let model: BatteryModel
     let ctx: AppContext
+    /// Stands in for the app's Energy Mode in renders of other Macs.
+    var energyModeOverride: (any EnergyModeService)?
 
     var body: some View {
         let snapshot = model.snapshot
         let settings = ctx.settings
         PanelChrome(footer: .batterySettings) {
             PanelHeader(title: "Battery", subtitle: model.state?.headerText, bigValue: snapshot.map { "\($0.percent)%" })
-            if let energyMode = ctx.energyMode, settings.isSectionShown(.batteryEnergyMode) {
+            if let energyMode = energyModeOverride ?? ctx.energyMode, energyMode.isSupported,
+               settings.isSectionShown(.batteryEnergyMode) {
                 energyMode.makeSection()
             }
             let charts = model.sampleCharts ?? ctx.charts

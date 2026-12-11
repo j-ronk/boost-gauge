@@ -335,6 +335,13 @@ struct EnergyUser: Identifiable {
         tenDays.showsTenDays = true
         variants.append(RenderVariant("\(BatterySamples.all[0].name)-10d", label: AnyView(BatteryLabel(model: tenDays, settings: ctx.settings)),
                                       panel: AnyView(BatteryPanel(model: tenDays, ctx: ctx).chartRender(.tenMinutes, now: tenDays.historyNow))))
+        // Energy Mode as other Macs offer it: all three, Low Power only, and none (the section goes).
+        for (name, offered) in [("full", EnergyMode.pickerOrder), ("low-only", [.low, .automatic]), ("none", [])] as [(String, [EnergyMode])] {
+            let m = BatterySamples.model(BatterySamples.all[0])
+            let panel = BatteryPanel(model: m, ctx: ctx, energyModeOverride: EnergyModeController.sample(offering: offered))
+            variants.append(RenderVariant("energy-\(name)", label: AnyView(BatteryLabel(model: m, settings: ctx.settings)),
+                                          panel: AnyView(panel.chartRender(.tenMinutes, now: m.historyNow))))
+        }
         variants.append(RenderVariant("levels", label: AnyView(BatterySamples.LevelStrip()), panel: nil))
         variants.append(RenderVariant("levels-no-percent", label: AnyView(BatterySamples.LevelStrip(showPercentage: false)), panel: nil))
         variants.append(RenderVariant("levels-low-power", label: AnyView(BatterySamples.LevelStrip(lowPower: true)), panel: nil))

@@ -10,6 +10,9 @@ import SwiftUI
     @ObservationIgnored private let reader: ModeReader
 
     private var modes: [PowerSource: EnergyMode] = [:]
+    /// Each source's modes as pmset last offered them. A source not read yet borrows the newest read.
+    private var support: [PowerSource: [EnergyMode]] = [:]
+    private var latestSupport: [EnergyMode] = []
     /// The segment the user just picked, shown only while the helper works on it and only for that source.
     private var pending: (source: PowerSource, mode: EnergyMode)?
     /// Reads can overlap (panel open, source change, after a set); only the newest may land.
@@ -23,6 +26,8 @@ import SwiftUI
         self.daemon = daemon
         self.reader = reader
         observeSource()
+        // The section and its Settings rows stay hidden until this says there's something to choose.
+        Task { [weak self] in await self?.refreshSupport() }
     }
 
     public convenience init(_ ctx: AppContext) {
@@ -34,6 +39,11 @@ import SwiftUI
     var sourceTitle: String { source == .battery ? "Battery" : "Power Adapter" }
 
     public var displayedMode: EnergyMode? { modes[source] }
+
+    /// The picker's segments, in System Settings order. Empty until the first read, and on a Mac without the feature.
+    var supportedModes: [EnergyMode] { support[source] ?? latestSupport }
+
+    public var isSupported: Bool { !supportedModes.isEmpty }
 
     var pickerSelection: EnergyMode? {
         if let pending, pending.source == source { return pending.mode }
@@ -57,7 +67,7 @@ import SwiftUI
             return
         }
         // Nothing read yet means nothing to compare against; the view disables the picker then too.
-        guard let current = displayedMode, mode != current else { return }
+        guard let current = displayedMode, mode != current, supportedModes.contains(mode) else { return }
         let source = self.source
         let status = daemon.status
         guard status == .enabled else {
@@ -83,8 +93,16 @@ import SwiftUI
         let generation = readGeneration
         let read = await reader.read()
         // An empty read means pmset failed; the last known modes are closer to the truth than nothing.
-        guard generation == readGeneration, !read.isEmpty else { return }
-        modes = read
+        if generation == readGeneration, !read.isEmpty { modes = read }
+        await refreshSupport()
+    }
+
+    /// A failed pmset keeps what was known, so a hiccup never hides the section.
+    func refreshSupport() async {
+        let fallback = source
+        guard let read = await reader.support() else { return }
+        support[read.source ?? fallback] = read.modes
+        latestSupport = read.modes
     }
 
     /// A plug or unplug can land with the panel closed, so re-read then rather than on the menu bar tick.
@@ -100,4 +118,34 @@ import SwiftUI
             }
         }
     }
+}
+
+/// A fixed Mac for `--render`: it reads no pmset and never reaches the helper.
+public extension EnergyModeController {
+    static func sample(offering offered: [EnergyMode], current: EnergyMode = .automatic) -> EnergyModeController {
+        let reader = SampleModeReader(offered: offered, current: current)
+        let controller = EnergyModeController(source: PowerSourceMonitor(initial: .adapter), client: SampleHelper(),
+                                              daemon: SampleDaemon(), reader: reader)
+        controller.modes = [.adapter: current]
+        controller.support = [.adapter: offered]
+        controller.latestSupport = offered
+        return controller
+    }
+}
+
+private struct SampleModeReader: ModeReader {
+    let offered: [EnergyMode]
+    let current: EnergyMode
+    func read() async -> [PowerSource: EnergyMode] { [.adapter: current] }
+    func support() async -> (source: PowerSource?, modes: [EnergyMode])? { (.adapter, offered) }
+}
+
+private struct SampleHelper: HelperClient {
+    func setPowerMode(_ command: PowerModeCommand) async -> Bool { false }
+}
+
+private struct SampleDaemon: DaemonService {
+    var status: HelperStatus { .enabled }
+    func register() throws {}
+    func openLoginItems() {}
 }

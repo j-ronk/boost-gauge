@@ -28,6 +28,8 @@ public enum HelperStatus: Sendable {
 
 @MainActor public protocol EnergyModeService: AnyObject {
     var helperStatus: HelperStatus { get }
+    /// False on a Mac with no Energy Mode to choose, where every trace of the feature stays hidden.
+    var isSupported: Bool { get }
     func openLoginItems()
     /// The whole "Energy Mode · <source>" section, picker included.
     func makeSection() -> AnyView

@@ -203,8 +203,16 @@ import SwiftUI
 
     func refreshUpdates() { automaticUpdatesOn = ctx.updater?.automaticallyChecksForUpdates ?? false }
 
-    /// Nil hides the Energy Mode section.
-    var energyModeStatus: String? { ctx.energyMode.map { Self.statusText($0.helperStatus) } }
+    /// Nil hides the Energy Mode section: no service, or a Mac with no mode to choose.
+    var energyModeStatus: String? {
+        guard let service = ctx.energyMode, service.isSupported else { return nil }
+        return Self.statusText(service.helperStatus)
+    }
+
+    /// An item page's panel switches. Energy Mode's goes where the Mac has no mode to choose.
+    func panelSections(of id: ItemID) -> [PanelSectionID] {
+        PanelSectionID.sections(of: id).filter { $0 != .batteryEnergyMode || ctx.energyMode?.isSupported == true }
+    }
 
     func openLoginItems() { ctx.energyMode?.openLoginItems() }
 
@@ -263,6 +271,9 @@ import SwiftUI
 enum SettingsPane: Hashable {
     case general, menuBar
     case item(ItemID)
+
+    /// The percentage belongs with the rest of Battery's settings, beside its menu bar switch.
+    var showsBatteryPercentage: Bool { self == .item(.battery) }
 
     /// Overview leads, as it does in the menu bar. Power sits beside Battery, whose panel it shares sections with;
     /// the rest follow menu bar declaration order.
@@ -509,8 +520,6 @@ private struct MenuBarPage: View {
                 Text("Drag to reorder, or Command-drag in the menu bar.")
             }
             Section {
-                Toggle("Show Battery Percentage", isOn: model.showPercentage)
-                    .disabled(!model.shown(.battery).wrappedValue)
                 Picker("Label Alignment", selection: model.captionAlignment) {
                     ForEach(CaptionAlignment.allCases, id: \.self) { Text(SettingsModel.title($0)).tag($0) }
                 }
@@ -675,9 +684,13 @@ private struct ItemPage: View {
             PreviewSection(model: model, id: id)
             Section {
                 Toggle("Show in Menu Bar", isOn: model.shown(id))
+                if SettingsPane.item(id).showsBatteryPercentage {
+                    Toggle("Show Percentage", isOn: model.showPercentage)
+                        .disabled(!model.shown(id).wrappedValue)
+                }
             }
             Section("Panel") {
-                ForEach(PanelSectionID.sections(of: id), id: \.self) { section in
+                ForEach(model.panelSections(of: id), id: \.self) { section in
                     Toggle(section.title, isOn: model.sectionShown(section))
                 }
             }

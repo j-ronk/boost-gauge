@@ -587,7 +587,7 @@ private struct OverviewTiles: View {
                 tile(metric)
                     .drillableTile(metric, rows)
                     .reorderable(metric, rows)
-                    .layoutValue(key: WideTile.self, value: metric == .network)
+                    .layoutValue(key: WideTile.self, value: metric.isWideTile)
             }
         }
     }
@@ -643,7 +643,7 @@ private struct WideTile: LayoutValueKey {
     static let defaultValue = false
 }
 
-/// Two columns filled in order, with a wide tile (Network) on a row of its own. Tiles in a row share its height.
+/// Two columns filled in order, with a wide tile (Network, System Power) on a row of its own. Tiles in a row share its height.
 /// A layout rather than a Grid, so a tile keeps its identity, and its drag, as a reorder moves it between rows.
 private struct TileFlow: Layout {
     let spacing: CGFloat

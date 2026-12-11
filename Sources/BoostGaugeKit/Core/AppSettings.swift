@@ -3,7 +3,11 @@ import Observation
 
 public enum TemperatureUnit: String, CaseIterable, Sendable { case celsius, fahrenheit }
 public enum NetworkUnit: String, CaseIterable, Sendable { case bytes, bits }
-public enum CaptionAlignment: String, CaseIterable, Sendable { case center, leading }
+public enum CaptionAlignment: String, CaseIterable, Sendable {
+    case center, leading
+    /// Until the user picks. Every reader of the stored key falls back to this one value.
+    public static let standard = CaptionAlignment.leading
+}
 /// How the Overview panel lays out its readings. Raw values are stored, so never rename one.
 public enum OverviewStyle: String, CaseIterable, Sendable { case bars, list, tiles }
 
@@ -38,12 +42,12 @@ public enum OverviewStyle: String, CaseIterable, Sendable { case bars, list, til
         storedShowBatteryPercentage = defaults.object(forKey: Keys.showBatteryPercentage) as? Bool ?? true
         storedTemperatureUnit = defaults.string(forKey: Keys.temperatureUnit).flatMap(TemperatureUnit.init) ?? .celsius
         storedNetworkUnit = defaults.string(forKey: Keys.networkUnit).flatMap(NetworkUnit.init) ?? .bytes
-        storedCaptionAlignment = defaults.string(forKey: Keys.captionAlignment).flatMap(CaptionAlignment.init) ?? .center
+        storedCaptionAlignment = defaults.string(forKey: Keys.captionAlignment).flatMap(CaptionAlignment.init) ?? .standard
         storedLargeValues = defaults.bool(forKey: Keys.largeValues)
         storedItemOrder = ItemOrder.normalized(defaults.stringArray(forKey: Keys.itemOrder))
         // Sections are on unless turned off, so settings saved before section toggles existed show everything.
         hiddenSections = Set(PanelSectionID.allCases.filter { defaults.object(forKey: Self.sectionKey($0)) as? Bool == false })
-        storedOverviewStyle = defaults.string(forKey: Keys.overviewStyle).flatMap(OverviewStyle.init) ?? .bars
+        storedOverviewStyle = defaults.string(forKey: Keys.overviewStyle).flatMap(OverviewStyle.init) ?? .tiles
         storedOverviewOrder = OverviewOrder.normalized(defaults.stringArray(forKey: Keys.overviewOrder))
         hiddenOverviewMetrics = Set((defaults.stringArray(forKey: Keys.overviewHidden) ?? []).compactMap(OverviewMetric.init))
         let glyphOrder = OverviewOrder.normalized(defaults.stringArray(forKey: Keys.overviewGlyphOrder), of: OverviewMetric.glyphChoices)

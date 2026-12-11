@@ -7,7 +7,7 @@ struct EnergyModeSection: View {
 
     var body: some View {
         PanelSection("Energy Mode", detail: controller.sourceTitle) {
-            EnergyModePicker(selection: Binding(
+            EnergyModePicker(modes: controller.supportedModes, selection: Binding(
                 get: { controller.pickerSelection },
                 set: { mode in
                     guard let mode else { return }
@@ -24,10 +24,11 @@ struct EnergyModeSection: View {
 }
 
 struct EnergyModePicker: View {
+    var modes = EnergyMode.pickerOrder
     @Binding var selection: EnergyMode?
 
     var body: some View {
-        CapsulePicker(title: "Energy Mode", selection: $selection, options: EnergyMode.pickerOrder.map(Self.option))
+        CapsulePicker(title: "Energy Mode", selection: $selection, options: modes.map(Self.option))
             .font(.callout)
     }
 
@@ -61,6 +62,7 @@ public struct ControlSamples: View {
                 EnergyModePicker(selection: .constant(mode))
             }
             EnergyModePicker(selection: .constant(nil)).disabled(true)
+            EnergyModePicker(modes: [.low, .automatic], selection: .constant(.low))
             ChargeRangePicker(selection: .constant(.shared(.day)))
             ChargeRangePicker(selection: .constant(.tenDays))
         }

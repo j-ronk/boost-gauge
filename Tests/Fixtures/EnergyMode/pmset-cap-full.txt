@@ -1,0 +1,14 @@
+Capabilities for Battery Power:
+ displaysleep
+ disksleep
+ sleep
+ womp
+ lessbright
+ standby
+ powernap
+ ttyskeepawake
+ hibernatemode
+ hibernatefile
+ tcpkeepalive
+ lowpowermode
+ highpowermode
