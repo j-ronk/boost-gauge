@@ -20,14 +20,21 @@ import SwiftUI
     /// Bumped when a pick is refused, so the view can rebuild the control back onto the real mode.
     private(set) var refusals = 0
 
-    init(source: PowerSourceMonitor, client: HelperClient, daemon: DaemonService, reader: ModeReader) {
+    init(source: PowerSourceMonitor, client: HelperClient, daemon: DaemonService, reader: ModeReader,
+         supportRetry: Duration = .seconds(2)) {
         monitor = source
         self.client = client
         self.daemon = daemon
         self.reader = reader
         observeSource()
-        // The section and its Settings rows stay hidden until this says there's something to choose.
-        Task { [weak self] in await self?.refreshSupport() }
+        // The section and its Settings rows stay hidden until this says there's something to choose, and a hidden
+        // section never opens to read again, so a failed launch read tries a few more times.
+        Task { [weak self] in
+            for _ in 0..<3 {
+                guard let self, await !self.refreshSupport() else { return }
+                try? await Task.sleep(for: supportRetry)
+            }
+        }
     }
 
     public convenience init(_ ctx: AppContext) {
@@ -67,7 +74,8 @@ import SwiftUI
             return
         }
         // Nothing read yet means nothing to compare against; the view disables the picker then too.
-        guard let current = displayedMode, mode != current, supportedModes.contains(mode) else { return }
+        // Only this source's own read counts: just after a plug or unplug the picker may still show the other's.
+        guard let current = displayedMode, mode != current, support[source]?.contains(mode) == true else { return }
         let source = self.source
         let status = daemon.status
         guard status == .enabled else {
@@ -97,12 +105,13 @@ import SwiftUI
         await refreshSupport()
     }
 
-    /// A failed pmset keeps what was known, so a hiccup never hides the section.
-    func refreshSupport() async {
+    /// A failed pmset keeps what was known, so a hiccup never hides the section. False when pmset failed.
+    @discardableResult func refreshSupport() async -> Bool {
         let fallback = source
-        guard let read = await reader.support() else { return }
+        guard let read = await reader.support() else { return false }
         support[read.source ?? fallback] = read.modes
         latestSupport = read.modes
+        return true
     }
 
     /// A plug or unplug can land with the panel closed, so re-read then rather than on the menu bar tick.

@@ -226,10 +226,6 @@ import UniformTypeIdentifiers
             variants.append(RenderVariant("sample-\(style.rawValue)", label: sampleLabel,
                                           panel: AnyView(OverviewPanel(model: sample, style: style).chartRender(.tenMinutes))))
         }
-        // The Power tile's other layout, graph under the figure, to compare with the default beside it.
-        variants.append(RenderVariant("sample-tiles-power-below", label: sampleLabel,
-                                      panel: AnyView(OverviewPanel(model: sample, style: .tiles).chartRender(.tenMinutes)
-                                          .environment(\.powerTileLayout, .below))))
         // A reordered panel: Bars with its groups split goes flat; Tiles keeps Network full width mid-grid.
         let barsOrder: [OverviewMetric] = [.network, .cpu, .cpuTemp, .gpu, .gpuTemp, .memory, .battery, .systemPower]
         variants.append(RenderVariant("sample-bars-reordered", label: sampleLabel,

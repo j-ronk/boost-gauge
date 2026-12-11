@@ -94,12 +94,15 @@ import Testing
 
     /// A real-world split: Battery = Automatic, Adapter = High.
     init(source: PowerSource = .adapter, status: HelperStatus = .enabled,
-         modes: [PowerSource: EnergyMode] = [.battery: .automatic, .adapter: .high]) {
+         modes: [PowerSource: EnergyMode] = [.battery: .automatic, .adapter: .high],
+         offered: (source: PowerSource?, modes: [EnergyMode])? = (nil, EnergyMode.pickerOrder)) {
         monitor = PowerSourceMonitor(initial: source)
         client = FakeHelperClient(log)
         daemon = FakeDaemon(log, status: status)
         reader = FakeReader(log, modes: modes)
-        controller = EnergyModeController(source: monitor, client: client, daemon: daemon, reader: reader)
+        reader.offered = offered
+        controller = EnergyModeController(source: monitor, client: client, daemon: daemon, reader: reader,
+                                          supportRetry: .milliseconds(20))
         // A successful pmset changes only the targeted source, which is what the next read reports.
         client.onSend = { [reader] command in
             guard let source = PowerSource(rawValue: command.rawSource),
@@ -432,6 +435,26 @@ struct EnergyModeSupportTests {
         h.reader.offered = nil
         await h.controller.refresh()
         #expect(h.controller.supportedModes == [.low, .automatic, .high])
+    }
+
+    /// A failed launch read would otherwise hide the section for good: it never opens to read again.
+    @Test func failedLaunchReadRetries() async {
+        let h = Harness(offered: nil)
+        await h.settle { h.reader.supportReads >= 1 }
+        #expect(!h.controller.isSupported)
+        h.reader.offered = (.adapter, EnergyMode.pickerOrder)
+        await h.settle { h.controller.isSupported }
+        #expect(h.controller.isSupported)
+        #expect(h.reader.supportReads >= 2)
+    }
+
+    /// Just after a plug, the picker may show the old source's set; a pick is checked against the new source's own.
+    @Test func pickNeedsTheCurrentSourcesOwnSupport() async {
+        let h = Harness(source: .adapter, offered: (.battery, EnergyMode.pickerOrder))
+        await h.controller.refresh()
+        #expect(h.controller.supportedModes == EnergyMode.pickerOrder, "borrowed from Battery's read")
+        await h.controller.select(.low)
+        #expect(h.client.sent.isEmpty)
     }
 
     @Test func samplesOfferExactlyWhatTheyAreGiven() {

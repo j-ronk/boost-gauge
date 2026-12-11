@@ -593,7 +593,6 @@ private struct OverviewTiles: View {
     let metrics: [OverviewMetric]
     let rows: RowContext
     let power: SeriesHistory?
-    @Environment(\.powerTileLayout) private var powerLayout
 
     var body: some View {
         TileFlow(spacing: 8) {
@@ -635,7 +634,7 @@ private struct OverviewTiles: View {
                  fraction: OverviewText.fraction(r.battery.map { Double($0.percent) }))
         case .systemPower:
             if let power {
-                PowerTile(value: split(OverviewText.watts(r.systemWatts)), history: power, layout: powerLayout)
+                PowerTile(value: split(OverviewText.watts(r.systemWatts)), history: power)
             } else {
                 Tile(caption: "System", symbol: "bolt", value: split(OverviewText.watts(r.systemWatts)), fraction: nil, showsTrack: false)
             }
@@ -698,44 +697,21 @@ private struct TileFlow: Layout {
     }
 }
 
-/// Where System Power's ten-minute graph sits in its full-width tile.
-enum PowerTileLayout { case beside, below }
-
-extension EnvironmentValues {
-    /// Renders draw the other layout to compare; the app uses the default.
-    @Entry var powerTileLayout = PowerTileLayout.beside
-}
-
-/// System Power's tile: the figure and its last ten minutes, from the same history as the Power chart.
+/// System Power's tile: the figure, and beside it the last ten minutes, which keeps the tile its neighbours' height.
 private struct PowerTile: View {
     let value: Text
     let history: SeriesHistory
-    let layout: PowerTileLayout
 
     var body: some View {
-        switch layout {
-        case .beside:
-            HStack(alignment: .bottom, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    TileCaption(caption: "System", symbol: nil)
-                    TileValue(value: value)
-                }
-                .fixedSize()
-                chart.frame(height: 36)
-            }
-            .tileChrome()
-        case .below:
+        HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                TileCaption(caption: "System", symbol: "bolt")
+                TileCaption(caption: "System", symbol: nil)
                 TileValue(value: value)
-                chart.frame(height: 26).padding(.top, 3)
             }
-            .tileChrome()
+            .fixedSize()
+            MiniChart(history: history, accessibilityLabel: "System power, last 10 minutes").frame(height: 36)
         }
-    }
-
-    private var chart: some View {
-        MiniChart(history: history, accessibilityLabel: "System power, last 10 minutes")
+        .tileChrome()
     }
 }
 
