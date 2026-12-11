@@ -229,8 +229,8 @@ struct OverviewItemTests {
             }, readFans: { [] }))
             overview = OverviewItem(ctx, readBattery: { [weak self] _ in self?.batteryReads += 1; return battery })
             ctx.scheduler.register(overview)
-            // Bars reads nothing for the panel while it's closed; Tiles' Power graph has its own tests below.
-            ctx.settings.overviewStyle = .bars
+            // The List reads nothing for the panel while it's closed; Tiles' and Bars' Power graph has its own tests.
+            ctx.settings.overviewStyle = .list
         }
     }
 
@@ -260,6 +260,24 @@ struct OverviewItemTests {
         s.overviewStyle = .list
         rig.ctx.scheduler.fire(now: .now.addingTimeInterval(10))
         #expect(rig.batteryReads == 0, "List has no Power row")
+        s.overviewStyle = .bars
+        rig.ctx.scheduler.fire(now: .now.addingTimeInterval(12))
+        #expect(rig.batteryReads == 1, "Bars' System row draws the graph too")
+    }
+
+    /// The graph draws what was recorded before it appeared: ten minutes of the 1 s tier, nothing older.
+    @Test func miniChartFillsFromTheRecordedTiers() {
+        let history = ChartHistory()(.powerSystem)
+        let now = Date.now
+        for s in stride(from: 900.0, through: 0, by: -1) { history.record(s == 30 ? 60 : 15, at: now.addingTimeInterval(-s)) }
+        let slice = MiniChart.slice(history, now: now)
+        let start = now.timeIntervalSinceReferenceDate - 600
+        #expect(!slice.points.isEmpty)
+        #expect(slice.points.allSatisfy { $0.t >= start - 1 })
+        #expect(slice.points.count <= 2 * MiniChart.columns)
+        #expect(slice.points.first!.t - start < 10, "reaches back the full ten minutes")
+        // The spike survives thinning as a column's peak.
+        #expect(slice.points.map(\.peak).max() == 60)
     }
 
     @Test func feedsGlyphSourcesThatAreOutOfTheMenuBar() {

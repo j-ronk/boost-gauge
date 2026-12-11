@@ -185,9 +185,11 @@ import UniformTypeIdentifiers
             || settings.overviewGlyphMetrics.contains(.battery) || showsPowerGraph
     }
 
-    /// The Power tile's graph is ten minutes deep the moment the panel opens, so its history records while closed.
+    /// Tiles' and Bars' Power graph is ten minutes deep the moment the panel opens, so its history records while
+    /// closed. The List has no Power row.
     private var showsPowerGraph: Bool {
-        settings.overviewStyle == .tiles && settings.overviewMetrics(for: .tiles).contains(.systemPower)
+        let style = settings.overviewStyle
+        return style != .list && settings.overviewMetrics(for: style).contains(.systemPower)
     }
 
     private func collect(now: Date, freshBattery: Bool = false, readsBatteryAgain: Bool = true) {

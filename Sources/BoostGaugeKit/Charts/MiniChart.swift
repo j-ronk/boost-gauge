@@ -11,16 +11,21 @@ struct MiniChart: View {
     @Environment(\.chartNowOverride) private var nowOverride
 
     static let columns = 120
+    static let range = ChartRange.tenMinutes
+
+    /// What the line draws: the recorded ten minutes up to `now`, thinned to about one point per column.
+    static func slice(_ history: SeriesHistory, now: Date) -> (points: [ChartPoint], spacing: TimeInterval) {
+        history.slice(range, now: now, columns: columns)
+    }
 
     var body: some View {
         // Read so a new reading redraws the line.
         _ = history.revision
         let now = nowOverride ?? .now
-        let range = ChartRange.tenMinutes
-        let slice = history.slice(range, now: now, columns: Self.columns)
-        let start = now.timeIntervalSinceReferenceDate - range.span
+        let slice = Self.slice(history, now: now)
+        let start = now.timeIntervalSinceReferenceDate - Self.range.span
         return Canvas { ctx, size in
-            Self.draw(slice, from: start, span: range.span, floor: floor, in: &ctx, size: size)
+            Self.draw(slice, from: start, span: Self.range.span, floor: floor, in: &ctx, size: size)
         }
         .accessibilityLabel(accessibilityLabel)
     }

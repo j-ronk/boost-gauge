@@ -10,7 +10,8 @@ struct OverviewOrderTests {
         #expect(settings.overviewMetrics(for: .bars) == [.cpu, .gpu, .memory, .disk, .cpuTemp, .gpuTemp, .batteryTemp,
                                                          .battery, .systemPower, .network])
         #expect(settings.overviewMetrics(for: .list) == [.cpu, .gpu, .memory, .disk, .hottest, .battery, .network])
-        #expect(settings.overviewMetrics(for: .tiles) == settings.overviewMetrics(for: .list))
+        // Tiles is the List's set plus System Power, which the List shows inside its Battery row.
+        #expect(settings.overviewMetrics(for: .tiles) == [.cpu, .gpu, .memory, .disk, .hottest, .battery, .systemPower, .network])
     }
 
     @Test func storedOrderIsCleanedUp() {
@@ -168,8 +169,8 @@ struct OverviewSettingsPageTests {
         model.overviewStyle.wrappedValue = .tiles
         ctx.settings.setOverviewMetricShown(.disk, false)
         // Hidden rows stay listed (switched off), so offsets count them. Network, last, dragged above Disk.
-        model.moveMetrics(fromOffsets: IndexSet(integer: 6), toOffset: 3)
-        #expect(model.overviewMetrics == [.cpu, .gpu, .memory, .network, .disk, .hottest, .battery])
+        model.moveMetrics(fromOffsets: IndexSet(integer: 7), toOffset: 3)
+        #expect(model.overviewMetrics == [.cpu, .gpu, .memory, .network, .disk, .hottest, .battery, .systemPower])
         #expect(!ctx.settings.isOverviewMetricShown(.disk))
         #expect(ctx.settings.isOverviewMetricShown(.network))
     }

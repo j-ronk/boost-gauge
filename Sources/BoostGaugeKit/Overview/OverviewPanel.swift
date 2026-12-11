@@ -90,7 +90,7 @@ struct OverviewPanel: View {
             switch style {
             case .bars:
                 PanelHeader(title: "Overview", subtitle: OverviewText.batteryStatus(r.battery), bigValue: nil)
-                OverviewBars(r: r, metrics: metrics, rows: rows)
+                OverviewBars(r: r, metrics: metrics, rows: rows, power: model.powerHistory)
             case .list:
                 OverviewList(model: model, metrics: metrics, showsTopProcesses: showsTopProcesses, rows: rows)
             case .tiles:
@@ -308,6 +308,7 @@ private struct OverviewBars: View {
     let r: OverviewReading
     let metrics: [OverviewMetric]
     let rows: RowContext
+    let power: SeriesHistory?
 
     private enum Line: Hashable {
         case heading(OverviewMetric.Group)
@@ -397,30 +398,41 @@ private struct OverviewBars: View {
             LevelRow("Hottest", OverviewText.temperatureFraction(r.temps.hottest), OverviewText.temperature(r.temps.hottest, unit), width)
         case .battery:
             LevelRow("Battery", OverviewText.fraction(r.battery.map { Double($0.percent) }), OverviewText.batteryPercent(r.battery), width)
-        case .systemPower: StatRow("System", OverviewText.watts(r.systemWatts))
+        case .systemPower:
+            if let power {
+                LevelRow("System", nil, OverviewText.watts(r.systemWatts), width, history: power)
+            } else {
+                StatRow("System", OverviewText.watts(r.systemWatts))
+            }
         case .network: StatRow("Network", "\(OverviewText.download(r.network, r.networkUnit)) \(OverviewText.upload(r.network, r.networkUnit))")
         }
     }
 }
 
-/// [label · track · value], the Bars style's row.
+/// [label · track · value], the Bars style's row. With a history, the track's place holds its last ten minutes.
 private struct LevelRow: View {
     let label: String
     let fraction: Double?
     let value: String
     let labelWidth: CGFloat
+    var history: SeriesHistory?
 
-    init(_ label: String, _ fraction: Double?, _ value: String, _ labelWidth: CGFloat = 64) {
+    init(_ label: String, _ fraction: Double?, _ value: String, _ labelWidth: CGFloat = 64, history: SeriesHistory? = nil) {
         self.label = label
         self.fraction = fraction
         self.value = value
         self.labelWidth = labelWidth
+        self.history = history
     }
 
     var body: some View {
         HStack(spacing: 10) {
             Text(label).lineLimit(1).frame(width: labelWidth, alignment: .leading)
-            LevelTrack(fraction: fraction, height: 6)
+            if let history {
+                MiniChart(history: history, accessibilityLabel: "\(label), last 10 minutes").frame(height: 18)
+            } else {
+                LevelTrack(fraction: fraction, height: 6)
+            }
             Text(value)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
