@@ -95,6 +95,20 @@ xcodebuild build \
   CURRENT_PROJECT_VERSION="$build_number"
 [ -d "$app" ] || fail "build finished but $app is missing"
 
+# --- Sparkle's package ships its helpers ad hoc signed, and a build (unlike an Xcode archive export) leaves them
+# that way. Notarisation needs Developer ID on every executable, so sign them inside out as Sparkle's docs do, which
+# also drops their ad hoc entitlements, then the framework and the app again so each seal covers the new signatures.
+sparkle_helpers=(Versions/B/XPCServices/Installer.xpc Versions/B/XPCServices/Downloader.xpc
+                 Versions/B/Autoupdate Versions/B/Updater.app)
+resign() {
+  local said
+  said=$(codesign --force --timestamp --options runtime --sign "$identity" "$@" 2>&1) \
+    || { echo "$said" >&2; fail "could not sign ${*: -1}"; }
+}
+for helper in "${sparkle_helpers[@]}"; do resign "$app/Contents/Frameworks/Sparkle.framework/$helper"; done
+resign "$app/Contents/Frameworks/Sparkle.framework"
+resign --preserve-metadata=entitlements "$app"
+
 # --- Verify the signature before spending time on notarisation.
 shown=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
 [ "$shown" = "$version" ] || fail "built app says version $shown, expected $version"
@@ -126,17 +140,8 @@ check_signed() {
 check_signed "$app"
 check_signed "$app/Contents/MacOS/BoostGaugeHelper"
 check_signed "$app/Contents/Frameworks/BoostGaugeKit.framework"
-sparkle="$app/Contents/Frameworks/Sparkle.framework"
-check_signed "$sparkle"
-# Sparkle's helpers keep the Sparkle project's own Developer ID signature; check they're intact and notarisable.
-for helper in "$sparkle/Versions/B/Autoupdate" "$sparkle/Versions/B/Updater.app" \
-              "$sparkle/Versions/B/XPCServices/Installer.xpc" "$sparkle/Versions/B/XPCServices/Downloader.xpc"; do
-  info=$(codesign -dvv "$helper" 2>&1) || fail "codesign could not read $helper"
-  grep -q '^Authority=Developer ID Application: ' <<<"$info" || fail "$helper is not Developer ID signed"
-  grep -q '^Timestamp=' <<<"$info" || fail "$helper has no secure timestamp"
-  grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]*\(.*runtime' <<<"$info" || fail "$helper is missing the hardened runtime"
-  echo "  signed ok: ${helper#"$app/Contents/"}"
-done
+check_signed "$app/Contents/Frameworks/Sparkle.framework"
+for helper in "${sparkle_helpers[@]}"; do check_signed "$app/Contents/Frameworks/Sparkle.framework/$helper"; done
 
 # --- Notarise and staple. The app is notarised and stapled on its own first so it still passes
 # Gatekeeper offline after being dragged out of the DMG; the DMG then gets its own submission.
