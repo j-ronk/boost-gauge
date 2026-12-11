@@ -27,6 +27,8 @@ struct OverviewReading: Equatable {
     private(set) var reading = OverviewReading()
     private(set) var sparks: [OverviewMetric: [Double]] = [:]
     var cores: [CoreLoad] = []
+    /// System Power's recorded history, for the Tiles graph. Nil draws the tile without one.
+    @ObservationIgnored var powerHistory: SeriesHistory?
     var topProcesses: [ProcessRow]?
     /// Which List rows are open. Remembered while the app runs; CPU starts open.
     var expanded: Set<OverviewMetric> = [.cpu]

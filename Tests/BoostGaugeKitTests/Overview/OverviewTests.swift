@@ -229,7 +229,37 @@ struct OverviewItemTests {
             }, readFans: { [] }))
             overview = OverviewItem(ctx, readBattery: { [weak self] _ in self?.batteryReads += 1; return battery })
             ctx.scheduler.register(overview)
+            // Bars reads nothing for the panel while it's closed; Tiles' Power graph has its own tests below.
+            ctx.settings.overviewStyle = .bars
         }
+    }
+
+    /// The Power tile's graph is full on open: with Tiles showing it, Overview reads and records power each beat.
+    @Test func tilesPowerGraphRecordsWhileThePanelIsClosed() {
+        let rig = Rig()
+        let s = rig.ctx.settings
+        for id in ItemID.allCases { s.setShown(id, id == .overview) }
+        s.overviewStyle = .tiles
+        let start = Date.now
+        for i in 0..<3 { rig.ctx.scheduler.fire(now: start.addingTimeInterval(Double(i) * 2)) }
+        #expect(rig.batteryReads == 3)
+        let history = rig.ctx.charts(.powerSystem)
+        #expect(rig.overview.model.powerHistory === history)
+        #expect(history.points(.tenMinutes, now: .now.addingTimeInterval(10)).map(\.avg) == [18.2, 18.2, 18.2])
+    }
+
+    @Test func noPowerTileNoPowerReads() {
+        let rig = Rig()
+        let s = rig.ctx.settings
+        for id in ItemID.allCases { s.setShown(id, id == .overview) }
+        s.overviewStyle = .tiles
+        s.setOverviewMetricShown(.systemPower, false)
+        for i in 0..<3 { rig.ctx.scheduler.fire(now: .now.addingTimeInterval(Double(i) * 2)) }
+        #expect(rig.batteryReads == 0)
+        s.setOverviewMetricShown(.systemPower, true)
+        s.overviewStyle = .list
+        rig.ctx.scheduler.fire(now: .now.addingTimeInterval(10))
+        #expect(rig.batteryReads == 0, "List has no Power row")
     }
 
     @Test func feedsGlyphSourcesThatAreOutOfTheMenuBar() {

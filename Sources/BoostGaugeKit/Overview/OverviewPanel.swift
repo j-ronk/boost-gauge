@@ -95,7 +95,7 @@ struct OverviewPanel: View {
                 OverviewList(model: model, metrics: metrics, showsTopProcesses: showsTopProcesses, rows: rows)
             case .tiles:
                 PanelHeader(title: "Overview", subtitle: OverviewText.batteryStatus(r.battery), bigValue: nil)
-                OverviewTiles(r: r, metrics: metrics, rows: rows)
+                OverviewTiles(r: r, metrics: metrics, rows: rows, power: model.powerHistory)
             }
         }
         .coordinateSpace(.named(ReorderTracker.space))
@@ -580,6 +580,8 @@ private struct OverviewTiles: View {
     let r: OverviewReading
     let metrics: [OverviewMetric]
     let rows: RowContext
+    let power: SeriesHistory?
+    @Environment(\.powerTileLayout) private var powerLayout
 
     var body: some View {
         TileFlow(spacing: 8) {
@@ -620,7 +622,11 @@ private struct OverviewTiles: View {
             Tile(caption: "Battery", symbol: "battery.75percent", value: Text(OverviewText.batteryPercent(r.battery)),
                  fraction: OverviewText.fraction(r.battery.map { Double($0.percent) }))
         case .systemPower:
-            Tile(caption: "System", symbol: "bolt", value: split(OverviewText.watts(r.systemWatts)), fraction: nil, showsTrack: false)
+            if let power {
+                PowerTile(value: split(OverviewText.watts(r.systemWatts)), history: power, layout: powerLayout)
+            } else {
+                Tile(caption: "System", symbol: "bolt", value: split(OverviewText.watts(r.systemWatts)), fraction: nil, showsTrack: false)
+            }
         case .network:
             Tile(caption: "Network", symbol: "arrow.up.arrow.down",
                  value: Text("\(OverviewText.download(r.network, r.networkUnit))\(small(" " + OverviewText.upload(r.network, r.networkUnit)))"),
@@ -680,38 +686,110 @@ private struct TileFlow: Layout {
     }
 }
 
+/// Where System Power's ten-minute graph sits in its full-width tile.
+enum PowerTileLayout { case beside, below }
+
+extension EnvironmentValues {
+    /// Renders draw the other layout to compare; the app uses the default.
+    @Entry var powerTileLayout = PowerTileLayout.beside
+}
+
+/// System Power's tile: the figure and its last ten minutes, from the same history as the Power chart.
+private struct PowerTile: View {
+    let value: Text
+    let history: SeriesHistory
+    let layout: PowerTileLayout
+
+    var body: some View {
+        switch layout {
+        case .beside:
+            HStack(alignment: .bottom, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    TileCaption(caption: "System", symbol: nil)
+                    TileValue(value: value)
+                }
+                .fixedSize()
+                chart.frame(height: 36)
+            }
+            .tileChrome()
+        case .below:
+            VStack(alignment: .leading, spacing: 3) {
+                TileCaption(caption: "System", symbol: "bolt")
+                TileValue(value: value)
+                chart.frame(height: 26).padding(.top, 3)
+            }
+            .tileChrome()
+        }
+    }
+
+    private var chart: some View {
+        MiniChart(history: history, accessibilityLabel: "System power, last 10 minutes")
+    }
+}
+
+private struct TileCaption: View {
+    let caption: String
+    let symbol: String?
+
+    var body: some View {
+        HStack {
+            Text(caption)
+            if let symbol {
+                Spacer(minLength: 0)
+                Image(systemName: symbol)
+            }
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(.secondary)
+    }
+}
+
+private struct TileValue: View {
+    let value: Text
+
+    var body: some View {
+        value
+            .font(.system(size: 17, weight: .semibold))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+}
+
+private struct TileChrome: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
+            .padding(.bottom, 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.primary.opacity(scheme == .dark ? 0.06 : 0.05)))
+            .accessibilityElement(children: .combine)
+    }
+}
+
+private extension View {
+    func tileChrome() -> some View { modifier(TileChrome()) }
+}
+
 private struct Tile: View {
     let caption: String
     let symbol: String
     let value: Text
     let fraction: Double?
     var showsTrack = true
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text(caption)
-                Spacer(minLength: 0)
-                Image(systemName: symbol)
-            }
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.secondary)
-            value
-                .font(.system(size: 17, weight: .semibold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            TileCaption(caption: caption, symbol: symbol)
+            TileValue(value: value)
             if showsTrack {
                 LevelTrack(fraction: fraction, height: 4).padding(.top, 3)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 8)
-        .padding(.bottom, 10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.primary.opacity(scheme == .dark ? 0.06 : 0.05)))
-        .accessibilityElement(children: .combine)
+        .tileChrome()
     }
 }
 

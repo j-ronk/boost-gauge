@@ -39,6 +39,7 @@ import UniformTypeIdentifiers
         self.ctx = ctx
         self.readBattery = readBattery
         self.settleDelay = settleDelay
+        model.powerHistory = ctx.charts(.powerSystem)
         watcher = ShownWatcher(settings: ctx.settings, id: .overview) { [weak self] in self?.model.clearSparks() }
         glyphSourcesFed = glyphSources
         watchGlyph()
@@ -181,11 +182,20 @@ import UniformTypeIdentifiers
     /// Battery and Power share one reading per beat, so while either is in the menu bar this costs nothing.
     private var readsBattery: Bool {
         panelOpen || settings.isShown(.battery) || settings.isShown(.power)
-            || settings.overviewGlyphMetrics.contains(.battery)
+            || settings.overviewGlyphMetrics.contains(.battery) || showsPowerGraph
+    }
+
+    /// The Power tile's graph is ten minutes deep the moment the panel opens, so its history records while closed.
+    private var showsPowerGraph: Bool {
+        settings.overviewStyle == .tiles && settings.overviewMetrics(for: .tiles).contains(.systemPower)
     }
 
     private func collect(now: Date, freshBattery: Bool = false, readsBatteryAgain: Bool = true) {
-        if readsBattery && readsBatteryAgain { battery = readBattery(freshBattery) }
+        if readsBattery && readsBatteryAgain {
+            battery = readBattery(freshBattery)
+            // Battery and Power record the same beat too; the repeat is dropped.
+            if let battery { ctx.charts.recordPower(battery, at: now) }
+        }
         let cpu = ctx.scheduler.item(.cpu) as? CPUItem
         var r = OverviewReading()
         r.cpu = cpu?.model.total
@@ -212,8 +222,12 @@ import UniformTypeIdentifiers
         var variants = [RenderVariant("live", label: label, panel: AnyView(OverviewLivePanel(model: model, settings: settings, host: nil)))]
         for style in OverviewStyle.allCases {
             variants.append(RenderVariant("sample-\(style.rawValue)", label: sampleLabel,
-                                          panel: AnyView(OverviewPanel(model: sample, style: style))))
+                                          panel: AnyView(OverviewPanel(model: sample, style: style).chartRender(.tenMinutes))))
         }
+        // The Power tile's other layout, graph under the figure, to compare with the default beside it.
+        variants.append(RenderVariant("sample-tiles-power-below", label: sampleLabel,
+                                      panel: AnyView(OverviewPanel(model: sample, style: .tiles).chartRender(.tenMinutes)
+                                          .environment(\.powerTileLayout, .below))))
         // A reordered panel: Bars with its groups split goes flat; Tiles keeps Network full width mid-grid.
         let barsOrder: [OverviewMetric] = [.network, .cpu, .cpuTemp, .gpu, .gpuTemp, .memory, .battery, .systemPower]
         variants.append(RenderVariant("sample-bars-reordered", label: sampleLabel,
@@ -262,6 +276,7 @@ import UniformTypeIdentifiers
         r.network = NetworkRate(up: 89_000, down: 95_000)
         r.disk = DiskCapacity(name: "Macintosh HD", available: 412_000_000_000, total: 981_000_000_000)
         let model = OverviewModel(reading: r)
+        model.powerHistory = ChartSamples.history(.powerSystem)
         let loads: [Double] = [60, 52, 44, 38, 34, 26, 18, 12, 6, 0]
         model.cores = loads.enumerated().map {
             CoreLoad(id: $0.offset, percent: $0.element, kind: $0.offset < 4 ? .efficiency : .performance)
